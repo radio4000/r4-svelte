@@ -67,14 +67,17 @@ input[type='range'] {
 	-webkit-appearance: none;
 	--range-track-height: 0.2rem;
 	--range-thumb-size: 0.75rem;
+	/* Dark needs a lighter rail and fill: gray-4 is the deck's own background */
+	--range-fill-color: light-dark(var(--accent-5), var(--accent-7));
+	--range-rail-color: light-dark(var(--gray-4), var(--gray-6));
 	min-height: var(--range-thumb-size);
 
 	&::-webkit-slider-runnable-track {
 		height: var(--range-track-height);
 		background: linear-gradient(
 			to right,
-			var(--range-track-color, var(--accent-5)) var(--range-fill, 0%),
-			var(--gray-4) var(--range-fill, 0%)
+			var(--range-fill-color) var(--range-fill, 0%),
+			var(--range-rail-color) var(--range-fill, 0%)
 		);
 	}
 
@@ -97,11 +100,11 @@ input[type='range'] {
 
 	&::-moz-range-track {
 		height: var(--range-track-height);
-		background: var(--gray-4);
+		background: var(--range-rail-color);
 	}
 
 	&::-moz-range-progress {
-		background: var(--range-track-color, var(--accent-5));
+		background: var(--range-fill-color);
 	}
 
 	&:disabled {

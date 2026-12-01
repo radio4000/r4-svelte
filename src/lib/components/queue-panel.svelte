@@ -205,6 +205,18 @@
 		background: var(--color-interface);
 	}
 
+	/* The queue fills the panel edge to edge, so rows are a divided list, not
+	   cards: boxed rows doubled the search bar's line and clipped the deck's edges. */
+	main :global(.virtual-item.track-item) {
+		margin-bottom: 0;
+	}
+
+	main :global(article.track-card) {
+		border: 0;
+		border-block-end: 1px solid var(--color-interface-border);
+		border-radius: 0;
+	}
+
 	.empty-state {
 		display: flex;
 		flex-direction: column;
