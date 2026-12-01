@@ -232,28 +232,62 @@ export async function resyncBroadcastDeck(deckId) {
 }
 
 /**
- * Helper to upsert a broadcast record with full deck state.
+ * The broadcast row for this window's decks, stamped now.
  * @param {string} channelId
  */
-export async function upsertRemoteBroadcast(channelId) {
+function broadcastRow(channelId) {
 	const deckState = getBroadcastDeckState()
 	const firstTrackId = deckState?.[0]?.track_id ?? null
 	// track_id column is a UUID — use nil UUID for ephemeral tracks (decks JSON has the data)
 	const dbTrackId = isDbId(firstTrackId)
 		? /** @type {string} */ (firstTrackId)
 		: '00000000-0000-0000-0000-000000000000'
+	return {
+		channel_id: channelId,
+		track_id: dbTrackId,
+		track_played_at: new Date().toISOString(),
+		decks: deckState
+	}
+}
+
+/**
+ * Helper to upsert a broadcast record with full deck state.
+ * @param {string} channelId
+ */
+export async function upsertRemoteBroadcast(channelId) {
 	return sdk.supabase
 		.from('broadcast')
-		.upsert(
-			{
-				channel_id: channelId,
-				track_id: dbTrackId,
-				track_played_at: new Date().toISOString(),
-				decks: deckState
-			},
-			{onConflict: 'channel_id'}
-		)
+		.upsert(broadcastRow(channelId), {onConflict: 'channel_id'})
 		.throwOnError()
+}
+
+/**
+ * Rewrite a live broadcast's row without recreating it. A missing row means it was
+ * stopped from another tab or device, so this window stops sending too.
+ * @param {string} channelId
+ */
+async function refreshRemoteBroadcast(channelId) {
+	const {data} = await sdk.supabase
+		.from('broadcast')
+		.update(broadcastRow(channelId))
+		.eq('channel_id', channelId)
+		.select('channel_id')
+		.throwOnError()
+	if (data?.length) return true
+	log.log(`stopped_elsewhere @${label(channelId)}`)
+	endLocalBroadcast(channelId)
+	return false
+}
+
+/**
+ * Stop sending from this window. Leaves the row alone.
+ * @param {string} channelId
+ */
+function endLocalBroadcast(channelId) {
+	for (const deck of Object.values(appState.decks)) {
+		if (deck.broadcasting_channel_id === channelId) deck.broadcasting_channel_id = undefined
+	}
+	stopBroadcastState(channelId)
 }
 
 /**
@@ -286,12 +320,7 @@ export async function stopBroadcast(channelId) {
 		if (broadcastsCollection.state.has(channelId)) {
 			broadcastsCollection.utils.writeDelete(channelId)
 		}
-		for (const deck of Object.values(appState.decks)) {
-			if (deck.broadcasting_channel_id === channelId) {
-				deck.broadcasting_channel_id = undefined
-			}
-		}
-		stopBroadcastState(channelId)
+		endLocalBroadcast(channelId)
 		capture('broadcast:channel_end', {channel_slug: label(channelId)})
 		log.log(`stopped ${label(channelId)}`)
 	} catch (error) {
@@ -586,7 +615,7 @@ function broadcastStateUpdate(channelId) {
 			channelId,
 			setTimeout(() => {
 				tableWriteTimers.delete(channelId)
-				upsertRemoteBroadcast(channelId).catch((err) => {
+				refreshRemoteBroadcast(channelId).catch((err) => {
 					log.warn('table_write_failed', {channelId, error: /** @type {Error} */ (err).message})
 				})
 			}, TABLE_WRITE_INTERVAL_MS)
@@ -883,12 +912,26 @@ if (typeof document !== 'undefined') {
 if (typeof window !== 'undefined') {
 	/** @type {string | undefined} */
 	let lastPlays
+	/** @type {string | undefined} */
+	let sendingChannelId
 	watch(
 		() => {
 			const channelId = getBroadcastingChannelId()
 			return channelId ? {channelId, decks: getBroadcastDeckState()} : undefined
 		},
 		(snapshot) => {
+			// No deck here is on air anymore. Stopped from another window, the row is already
+			// gone: stop sending, or the next heartbeat would bring it back. Otherwise (the
+			// deck was closed) end the broadcast.
+			if (sendingChannelId && sendingChannelId !== snapshot?.channelId) {
+				const id = sendingChannelId
+				if (broadcastsCollection.state.has(id) && appState.channels?.includes(id)) {
+					stopBroadcast(id).catch(() => stopBroadcastState(id))
+				} else {
+					stopBroadcastState(id)
+				}
+			}
+			sendingChannelId = snapshot?.channelId
 			if (!snapshot) {
 				lastPlays = undefined
 				return
@@ -901,8 +944,8 @@ if (typeof window !== 'undefined') {
 			lastPlays = plays
 			// startBroadcast already wrote the row this broadcast began with
 			if (firstSnapshot) return
-			upsertRemoteBroadcast(channelId)
-				.then(() => log.log('broadcast_auto_updated', {channelId}))
+			refreshRemoteBroadcast(channelId)
+				.then((live) => live && log.log('broadcast_auto_updated', {channelId}))
 				.catch((error) =>
 					log.error('broadcast_auto_update_failed', {
 						channelId,
@@ -969,7 +1012,7 @@ if (typeof window !== 'undefined') {
 				if (!deck) return
 				log.log(`resume_after_reload @${label(resume.channelId)}`)
 				deck.broadcasting_channel_id = resume.channelId
-				upsertRemoteBroadcast(resume.channelId).catch((error) =>
+				refreshRemoteBroadcast(resume.channelId).catch((error) =>
 					log.warn('resume_failed', {error: /** @type {Error} */ (error).message})
 				)
 			}

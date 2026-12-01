@@ -18,6 +18,12 @@ Closing the tab backdates the heartbeat, so the broadcast disappears at once. It
 
 Stale rows are deleted by a pg_cron job on production, every 5 minutes, for rows older than 10 minutes. It isn't in the supabase repo's migrations.
 
+## Live elsewhere
+
+Only the window that started a broadcast sends it. Your other tabs and devices see your channel's row in `broadcastsCollection` with no deck of theirs on air, and show "Live elsewhere" in place of Broadcast, with Listen along and Stop. Broadcast isn't offered there, so two windows never send at once. Playing music there stays local.
+
+Stop from any window deletes the row. The sending window hears the delete over realtime and stops sending. If it missed that, its next heartbeat finds no row to update and stops then: heartbeats only update the row, only Broadcast creates it.
+
 ## Drift and resync
 
 Listeners continuously compare local playback against expected broadcast position.

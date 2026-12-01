@@ -2,6 +2,7 @@
 	import {resolve} from '$app/paths'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {isBroadcasting as isBroadcastingDeck} from '#lib/deck.js'
+	import BroadcastToggle from '#lib/components/broadcast-toggle.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import IconR4 from '#lib/components/icon-r4.svelte'
 	import Seo from '#lib/components/seo.svelte'
@@ -28,6 +29,8 @@
 				<Icon icon="signal" />
 				{m.broadcasts_you_are_live()}
 			</span>
+		{:else if userChannel}
+			<BroadcastToggle channel={userChannel} />
 		{:else}
 			<span class="idle">{m.broadcasts_none()}</span>
 		{/if}
