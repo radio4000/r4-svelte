@@ -26,6 +26,7 @@ import {sdk, SUPABASE_URL, SUPABASE_KEY} from '@radio4000/sdk'
 import {
 	broadcastsCollection,
 	readBroadcast,
+	isBroadcastFresh,
 	BROADCAST_STALE_MS
 } from '#lib/collections/broadcasts.js'
 import {channelsCollection} from '#lib/collections/channels.js'
@@ -41,6 +42,7 @@ import {
 	packEphemeralTrack,
 	unpackEphemeralTrack
 } from '#lib/broadcast-utils.js'
+import {claimBroadcast, refreshBroadcast, endBroadcast} from '#lib/broadcast-session.js'
 import {capture} from '#lib/analytics.js'
 
 /** @typedef {import('#lib/types.js').Broadcast} Broadcast */
@@ -250,30 +252,22 @@ function broadcastRow(channelId) {
 	}
 }
 
-/**
- * Helper to upsert a broadcast record with full deck state.
- * @param {string} channelId
- */
-export async function upsertRemoteBroadcast(channelId) {
-	return sdk.supabase
-		.from('broadcast')
-		.upsert(broadcastRow(channelId), {onConflict: 'channel_id'})
-		.throwOnError()
-}
+/** This window's broadcast sessions (the row's created_at), by channel. See broadcast-session.js. */
+/** @type {Map<string, string>} */
+const sessions = new Map()
+
+const staleBefore = () => new Date(Date.now() - BROADCAST_STALE_MS).toISOString()
 
 /**
- * Rewrite a live broadcast's row without recreating it. A missing row means it was
- * stopped from another tab or device, so this window stops sending too.
+ * Rewrite this window's broadcast row. When its session is over (stopped from another
+ * tab or device, or replaced by a newer broadcast), stop sending instead.
  * @param {string} channelId
  */
 async function refreshRemoteBroadcast(channelId) {
-	const {data} = await sdk.supabase
-		.from('broadcast')
-		.update(broadcastRow(channelId))
-		.eq('channel_id', channelId)
-		.select('channel_id')
-		.throwOnError()
-	if (data?.length) return true
+	const session = sessions.get(channelId)
+	if (session && (await refreshBroadcast(sdk.supabase, broadcastRow(channelId), session))) {
+		return true
+	}
 	log.log(`stopped_elsewhere @${label(channelId)}`)
 	endLocalBroadcast(channelId)
 	return false
@@ -284,6 +278,7 @@ async function refreshRemoteBroadcast(channelId) {
  * @param {string} channelId
  */
 function endLocalBroadcast(channelId) {
+	sessions.delete(channelId)
 	for (const deck of Object.values(appState.decks)) {
 		if (deck.broadcasting_channel_id === channelId) deck.broadcasting_channel_id = undefined
 	}
@@ -291,31 +286,47 @@ function endLocalBroadcast(channelId) {
 }
 
 /**
+ * Go live from `deckId`. Fails when the channel is already live from another window.
  * @param {string} channelId
  * @param {string} [trackId]
+ * @param {number} [deckId]
+ * @returns {Promise<boolean>}
  */
-export async function startBroadcast(channelId, trackId) {
+export async function startBroadcast(channelId, trackId, deckId = appState.active_deck_id) {
 	log.log(`startBroadcast @${label(channelId)}`)
 	if (!trackId) {
 		log.log(`skipped ${label(channelId)} (no track)`)
-		return
+		return false
 	}
 	const slug = channelsCollection.state.get(channelId)?.slug
 	if (slug) await loadChannelTracks(slug)
-	await upsertRemoteBroadcast(channelId)
+	const session = await claimBroadcast(sdk.supabase, broadcastRow(channelId), staleBefore())
+	if (!session) {
+		log.log(`live_elsewhere @${label(channelId)}`)
+		return false
+	}
+	sessions.set(channelId, session)
+	const deck = appState.decks[deckId]
+	if (deck) deck.broadcasting_channel_id = channelId
 	startBroadcastState(channelId)
 	broadcastStateUpdate(channelId)
 	capture('broadcast:channel_start', {channel_slug: label(channelId)})
 	log.log(`started ${label(channelId)}`)
+	return true
 }
 
 /**
+ * End the channel's broadcast: this window's, or the one it sees live elsewhere.
  * @param {string} channelId
  */
 export async function stopBroadcast(channelId) {
 	if (!channelId) return
 	try {
-		await sdk.supabase.from('broadcast').delete().eq('channel_id', channelId).throwOnError()
+		const session =
+			sessions.get(channelId) ??
+			broadcastsCollection.state.get(channelId)?.created_at ??
+			(await readBroadcast(channelId))?.created_at
+		if (session) await endBroadcast(sdk.supabase, channelId, session)
 		// Optimistic local sync so UI updates immediately even if realtime is delayed.
 		if (broadcastsCollection.state.has(channelId)) {
 			broadcastsCollection.utils.writeDelete(channelId)
@@ -336,7 +347,7 @@ export async function stopBroadcast(channelId) {
  * Stopping is just `stopBroadcast(channel.id)` (it already clears deck flags).
  * @param {import('#lib/types.js').ChannelRef} channel
  * @param {{deckId?: number, tid?: string}} [opts]
- * @returns {Promise<{ok: boolean, reason?: 'no-channel' | 'no-track'}>}
+ * @returns {Promise<{ok: boolean, reason?: 'no-channel' | 'no-track' | 'live-elsewhere'}>}
  */
 export async function startChannelBroadcast(channel, {deckId = appState.active_deck_id, tid} = {}) {
 	if (!channel?.id) return {ok: false, reason: 'no-channel'}
@@ -359,9 +370,9 @@ export async function startChannelBroadcast(channel, {deckId = appState.active_d
 
 	if (!trackId) return {ok: false, reason: 'no-track'}
 
-	await startBroadcast(channel.id, trackId)
-	const deck = appState.decks[sourceDeckId]
-	if (deck) deck.broadcasting_channel_id = channel.id
+	if (!(await startBroadcast(channel.id, trackId, sourceDeckId))) {
+		return {ok: false, reason: 'live-elsewhere'}
+	}
 	return {ok: true}
 }
 
@@ -599,6 +610,14 @@ function broadcastStateUpdate(channelId) {
 	const state = getBroadcastDeckState()
 	const entry = broadcastStateChannels.get(channelId)
 	if (!entry) return
+	const session = sessions.get(channelId)
+	// Another window's broadcast took over the channel (we missed the Stop): stop sending.
+	const live = broadcastsCollection.state.get(channelId)
+	if (live && isBroadcastFresh(live) && live.created_at !== session) {
+		log.log(`replaced_elsewhere @${label(channelId)}`)
+		endLocalBroadcast(channelId)
+		return
+	}
 	// Clock-based so seq keeps rising across broadcaster reloads; listeners drop seq <= last seen.
 	const seq = Math.max(Date.now(), (broadcastStateSeqByChannel.get(channelId) ?? 0) + 1)
 	broadcastStateSeqByChannel.set(channelId, seq)
@@ -606,7 +625,7 @@ function broadcastStateUpdate(channelId) {
 	entry.channel.send({
 		type: 'broadcast',
 		event: 'state',
-		payload: {channel_id: channelId, decks: state, seq}
+		payload: {channel_id: channelId, decks: state, seq, session}
 	})
 
 	// Debounced table write so late joiners get a fresh snapshot
@@ -663,6 +682,10 @@ function startBroadcastStateListener(channelId) {
 	const channel = sdk.supabase
 		.channel(`broadcast-state:${channelId}`)
 		.on('broadcast', {event: 'state'}, (payload) => {
+			// Drop a sender whose broadcast is over, e.g. a window coming back online after a Stop.
+			const session = payload?.payload?.session
+			const current = broadcastsCollection.state.get(channelId)?.created_at
+			if (session && current && session !== current) return
 			const seq = payload?.payload?.seq ?? payload?.seq
 			if (typeof seq === 'number') {
 				const lastSeq = lastReceivedStateSeqByChannel.get(channelId) ?? 0
@@ -894,9 +917,14 @@ export async function validateListeningState() {
 if (typeof document !== 'undefined') {
 	const resumeBroadcastState = () => {
 		if (document.visibilityState !== 'visible') return
+		// Check the session first: it may have been stopped or replaced while we were away.
 		for (const channelId of broadcastStateChannels.keys()) {
 			log.log(`resume_broadcaster @${label(channelId)}`)
-			broadcastStateUpdate(channelId)
+			refreshRemoteBroadcast(channelId)
+				.then((live) => live && broadcastStateUpdate(channelId))
+				.catch((error) =>
+					log.warn('resume_broadcaster_failed', {error: /** @type {Error} */ (error).message})
+				)
 		}
 		for (const [channelId, channel] of broadcastStateListeners) {
 			log.log(`resume_listener @${label(channelId)}`)
@@ -920,16 +948,12 @@ if (typeof window !== 'undefined') {
 			return channelId ? {channelId, decks: getBroadcastDeckState()} : undefined
 		},
 		(snapshot) => {
-			// No deck here is on air anymore. Stopped from another window, the row is already
-			// gone: stop sending, or the next heartbeat would bring it back. Otherwise (the
-			// deck was closed) end the broadcast.
+			// No deck here is on air anymore (closed, or stopped from another window): end this
+			// window's session. Only its own row goes; a newer broadcast is left alone.
 			if (sendingChannelId && sendingChannelId !== snapshot?.channelId) {
 				const id = sendingChannelId
-				if (broadcastsCollection.state.has(id) && appState.channels?.includes(id)) {
-					stopBroadcast(id).catch(() => stopBroadcastState(id))
-				} else {
-					stopBroadcastState(id)
-				}
+				if (sessions.has(id)) stopBroadcast(id).catch(() => endLocalBroadcast(id))
+				else stopBroadcastState(id)
 			}
 			sendingChannelId = snapshot?.channelId
 			if (!snapshot) {
@@ -972,9 +996,11 @@ if (typeof window !== 'undefined') {
 		if (event.persisted) return
 		const deck = Object.values(appState.decks).find((d) => d.broadcasting_channel_id)
 		const channelId = deck?.broadcasting_channel_id
-		if (!deck || !channelId || !accessToken) return
-		sessionStorage.setItem(RESUME_KEY, JSON.stringify({channelId, deckId: deck.id}))
-		fetch(`${SUPABASE_URL}/rest/v1/broadcast?channel_id=eq.${channelId}`, {
+		const session = channelId && sessions.get(channelId)
+		if (!deck || !channelId || !session || !accessToken) return
+		sessionStorage.setItem(RESUME_KEY, JSON.stringify({channelId, deckId: deck.id, session}))
+		const match = `channel_id=eq.${channelId}&created_at=eq.${encodeURIComponent(session)}`
+		fetch(`${SUPABASE_URL}/rest/v1/broadcast?${match}`, {
 			method: 'PATCH',
 			keepalive: true,
 			headers: {
@@ -991,9 +1017,9 @@ if (typeof window !== 'undefined') {
 
 	const saved = sessionStorage.getItem(RESUME_KEY)
 	sessionStorage.removeItem(RESUME_KEY)
-	/** @type {{channelId: string, deckId: number} | null} */
+	/** @type {{channelId: string, deckId: number, session?: string} | null} */
 	const resume = saved ? JSON.parse(saved) : null
-	if (resume) {
+	if (resume?.session) {
 		let resumed = false
 		const stop = watch(
 			() => {
@@ -1006,15 +1032,23 @@ if (typeof window !== 'undefined') {
 				if (!ready || resumed) return
 				resumed = true
 				queueMicrotask(() => stop())
-				// Gone means it was stopped elsewhere or swept: don't start a new one unasked.
-				if (!(await readBroadcast(resume.channelId))) return
-				const deck = appState.decks[resume.deckId]
-				if (!deck) return
-				log.log(`resume_after_reload @${label(resume.channelId)}`)
-				deck.broadcasting_channel_id = resume.channelId
-				refreshRemoteBroadcast(resume.channelId).catch((error) =>
+				// Only the same session resumes. Stopped, swept or replaced by another window's
+				// broadcast: don't start a new one unasked.
+				const {channelId, session} = resume
+				if (!appState.decks[resume.deckId]) return
+				const live = await refreshBroadcast(
+					sdk.supabase,
+					broadcastRow(channelId),
+					/** @type {string} */ (session)
+				).catch((error) => {
 					log.warn('resume_failed', {error: /** @type {Error} */ (error).message})
-				)
+					return false
+				})
+				const deck = appState.decks[resume.deckId]
+				if (!live || !deck) return
+				log.log(`resume_after_reload @${label(channelId)}`)
+				sessions.set(channelId, /** @type {string} */ (session))
+				deck.broadcasting_channel_id = channelId
 			}
 		)
 	}

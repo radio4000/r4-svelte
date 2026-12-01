@@ -40,7 +40,8 @@ vi.mock('#lib/collections/tracks.js', () => ({
 	tracksCollection: {get: (id: string) => loaded.get(id), utils: {writeUpsert: vi.fn()}}
 }))
 vi.mock('#lib/collections/broadcasts.js', () => ({
-	broadcastsCollection: {state: new Map(), utils: {writeDelete: vi.fn()}}
+	broadcastsCollection: {state: new Map(), utils: {writeDelete: vi.fn()}},
+	isBroadcastFresh: () => true
 }))
 vi.mock('#lib/collections/channels.js', () => ({
 	channelsCollection: {get: () => undefined, state: new Map()}
@@ -71,6 +72,7 @@ vi.mock('@radio4000/sdk', () => {
 })
 
 const {joinBroadcast} = await import('./broadcast.js')
+const {broadcastsCollection} = await import('#lib/collections/broadcasts.js')
 
 const A = 'aaaaaaaa-0000-0000-0000-000000000000'
 const B = 'bbbbbbbb-0000-0000-0000-000000000000'
@@ -96,4 +98,25 @@ it('a slow track load that finishes last does not replace the newer track', asyn
 
 	expect(decks[deckId].playlist_track).toBe(B)
 	expect(playTrack).not.toHaveBeenCalledWith(deckId, A, null, 'broadcast_sync')
+})
+
+it('ignores a sender whose broadcast was stopped and replaced while it was offline', async () => {
+	await joinBroadcast(1, 'replaced')
+	const onState = stateHandlers.at(-1) as (msg: unknown) => void
+	loaded.set(A, {id: A})
+	loaded.set(B, {id: B})
+	;(broadcastsCollection.state as Map<string, unknown>).set('replaced', {created_at: 'new'})
+
+	onState({
+		payload: {channel_id: 'replaced', seq: 10, session: 'new', decks: [{index: 0, track_id: A}]}
+	})
+	await flush()
+	// The old sender comes back online with a later clock-based seq.
+	onState({
+		payload: {channel_id: 'replaced', seq: 11, session: 'old', decks: [{index: 0, track_id: B}]}
+	})
+	await flush()
+
+	const deckId = Number(Object.keys(decks).at(-1))
+	expect(decks[deckId].playlist_track).toBe(A)
 })

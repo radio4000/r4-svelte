@@ -14,15 +14,19 @@ Broadcast cleanup is handled inside `broadcast.js` liveness monitoring (not UI h
 
 While live, the broadcaster rewrites its row every 15–20s, which bumps `track_played_at`. That column is the heartbeat. A row more than a minute old is treated as gone: every listing of live broadcasts (`broadcastsCollection`) drops it, and checks again every 10s, so a crashed or offline tab disappears within about a minute.
 
-Closing the tab backdates the heartbeat, so the broadcast disappears at once. It doesn't delete the row, because a reload looks the same as a close, and a delete would kick listeners off. After a reload, the broadcast resumes the first time that deck plays again, as long as the row is still there.
+Closing the tab backdates the heartbeat, so the broadcast disappears at once. It doesn't delete the row, because a reload looks the same as a close, and a delete would kick listeners off. After a reload, the broadcast resumes the first time that deck plays again, as long as its session is still there.
 
 Stale rows are deleted by a pg_cron job on production, every 5 minutes, for rows older than 10 minutes. It isn't in the supabase repo's migrations.
 
+## Sessions
+
+Each broadcast is a session, named by its row's `created_at`, which is set on insert and never updated. Only the window holding the session sends. Its heartbeat, resume, close and stop only touch the row while the session matches. A window whose session is gone (stopped, or replaced by a newer broadcast) stops sending, and listeners ignore its state messages, which carry the session.
+
+Starting inserts the row, never upserts. The channel is the primary key, so when two windows press Broadcast at once only one insert lands; the other shows "Live elsewhere". A stale row is deleted first, so a closed tab doesn't block a new broadcast.
+
 ## Live elsewhere
 
-Only the window that started a broadcast sends it. Your other tabs and devices see your channel's row in `broadcastsCollection` with no deck of theirs on air, and show "Live elsewhere" in place of Broadcast, with Listen along and Stop. Broadcast isn't offered there, so two windows never send at once. Playing music there stays local.
-
-Stop from any window deletes the row. The sending window hears the delete over realtime and stops sending. If it missed that, its next heartbeat finds no row to update and stops then: heartbeats only update the row, only Broadcast creates it.
+Your other tabs and devices see your channel live in `broadcastsCollection` with no deck of theirs on air. They show "Live elsewhere" in place of Broadcast, with Listen along and Stop. Playing music there stays local. Stop there ends the session it sees; the sending window hears the delete over realtime, or its next heartbeat misses, and it stops sending.
 
 ## Drift and resync
 
@@ -32,6 +36,7 @@ Listeners continuously compare local playback against expected broadcast positio
 
 - `src/lib/broadcast.js` — core logic (realtime channels, join, send, liveness)
 - `src/lib/broadcast-teardown.js` — a listener's subscriptions and leaving them
+- `src/lib/broadcast-session.js` — starting, refreshing and ending a session (tested)
 - `src/lib/broadcast-utils.js` — pure wire-format and sync helpers (tested)
 - `src/lib/collections/broadcasts.js` — collection with realtime subscription
 - `src/routes/broadcast/+page.svelte` — the broadcaster's on-air view: whether your own channel is live.

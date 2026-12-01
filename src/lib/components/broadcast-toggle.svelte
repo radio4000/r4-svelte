@@ -58,16 +58,21 @@
 </script>
 
 {#if isLiveElsewhere}
+	<span class="live-elsewhere">
+		<Icon icon="signal" />
+		{m.broadcast_live_elsewhere()}
+		{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
+	</span>
 	<button
 		type="button"
-		class={['btn', 'broadcast-toggle', 'broadcasting', className]}
+		class={['btn', className]}
 		aria-pressed={isListening}
 		onclick={onListenAction}
+		aria-label={isListening ? m.broadcasts_leave() : m.broadcasts_join()}
 		{@attach tooltip({content: isListening ? m.broadcasts_leave() : m.broadcasts_join()})}
 	>
-		<Icon icon="signal" />
-		<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
-		{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
+		<Icon icon="speakers" />
+		<span class="btn-label">{isListening ? m.broadcasts_leave() : m.broadcasts_join()}</span>
 	</button>
 	<button
 		type="button"
@@ -95,8 +100,17 @@
 {/if}
 
 <style>
-	.broadcast-toggle {
+	.broadcast-toggle,
+	.live-elsewhere {
 		position: relative;
+	}
+
+	.live-elsewhere {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		color: var(--accent-9);
+		white-space: nowrap;
 	}
 
 	/* svg follows currentColor (see header's `nav .btn svg { color: currentColor }`) */
