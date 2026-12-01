@@ -10,6 +10,7 @@ import type {BroadcastWithChannel} from '#lib/types.js'
 
 const BROADCAST_SELECT = `
 	channel_id,
+	created_at,
 	track_played_at,
 	decks,
 	channels:channels_with_tracks (*)

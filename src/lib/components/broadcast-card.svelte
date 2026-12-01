@@ -6,6 +6,9 @@
 	import {calculateSeekTime} from '#lib/broadcast-utils.js'
 	import {formatDuration} from '#lib/dates.js'
 	import {findListeningDeck} from '#lib/deck.js'
+	import {eq} from '@tanstack/db'
+	import {tracksCollection} from '#lib/collections/tracks.js'
+	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import Icon from '#lib/components/icon.svelte'
@@ -16,6 +19,15 @@
 
 	const channel = $derived(broadcast.channels)
 	const deck = $derived(broadcast.decks?.[0])
+	// Decks carry only the track id; the title and duration come from the track
+	const trackQuery = useLiveQuery((q) => {
+		const id = deck?.track_id
+		return id ? q.from({t: tracksCollection}).where(({t}) => eq(t.id, id)) : null
+	})
+	const track = $derived(
+		/** @type {import('#lib/types.js').Track | undefined} */ (trackQuery.data?.[0])
+	)
+	const title = $derived(track?.title ?? deck?.track_title)
 	const listeners = $derived(channelPresence[channel.slug]?.broadcast ?? 0)
 	const isListening = $derived(
 		!!findListeningDeck(appState.decks, appState.active_deck_id, channel.id)
@@ -36,10 +48,13 @@
 
 	const position = $derived.by(() => {
 		void now
-		return deck ? calculateSeekTime(deck, {}) : undefined
+		return deck ? calculateSeekTime(deck, {duration: track?.duration}) : undefined
 	})
 	const liveMinutes = $derived(
-		Math.max(0, Math.floor((now - Date.parse(broadcast.created_at)) / 60000))
+		Math.max(
+			0,
+			Math.floor((now - Date.parse(broadcast.created_at ?? broadcast.track_played_at)) / 60000)
+		)
 	)
 	const liveFor = $derived(
 		liveMinutes < 60
@@ -61,16 +76,18 @@
 	</header>
 	<p>
 		<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
-		<span class="title">{deck?.track_title ?? m.broadcast_card_between_tracks()}</span>
+		<span class="title">{title ?? m.broadcast_card_between_tracks()}</span>
 		{#if position != null}<time>{formatDuration(position)}</time>{/if}
 	</p>
 	<footer>
-		<small>
-			<Icon icon="users" size={14} />
-			{listeners === 1
-				? m.presence_count_listener_one({count: listeners})
-				: m.presence_count_listener_other({count: listeners})}
-		</small>
+		{#if listeners}
+			<small>
+				<Icon icon="users" size={14} />
+				{listeners === 1
+					? m.presence_count_listener_one({count: listeners})
+					: m.presence_count_listener_other({count: listeners})}
+			</small>
+		{/if}
 		<button
 			type="button"
 			class="btn"
@@ -165,6 +182,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+
+		button {
+			margin-inline-start: auto;
+		}
 		gap: var(--space-1);
 
 		small {
