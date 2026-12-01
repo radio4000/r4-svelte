@@ -638,8 +638,6 @@
 	"settings_language_label": "Langue",
 	"settings_page_title": "Réglages",
 	"settings_player": "Lecteur",
-	"settings_player_autoplay": "Lecture auto",
-	"settings_player_autoplay_description": "Lire automatiquement le track à l’ouverture d’un nouveau deck",
 	"settings_player_new_deck_volume": "Volume des nouveaux decks",
 	"settings_player_speed_control": "Contrôle de vitesse",
 	"settings_player_speed_control_description": "Afficher le curseur de vitesse de lecture dans les contrôles du deck",

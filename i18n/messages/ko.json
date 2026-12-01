@@ -638,8 +638,6 @@
 	"settings_language_label": "언어",
 	"settings_page_title": "설정",
 	"settings_player": "플레이어",
-	"settings_player_autoplay": "자동 재생",
-	"settings_player_autoplay_description": "새 deck을 열 때 트랙 자동 재생",
 	"settings_player_new_deck_volume": "새 deck 볼륨",
 	"settings_player_speed_control": "속도 조절",
 	"settings_player_speed_control_description": "deck 컨트롤에 재생 속도 슬라이더 표시",

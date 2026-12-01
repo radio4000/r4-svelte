@@ -7,6 +7,7 @@ function resetTransientDeckState(deck: Deck): Deck {
 	deck.queue_filter = undefined
 	deck.playlist_tracks_filtered = undefined
 	deck.is_playing = false
+	deck.cued = undefined
 	deck.broadcasting_channel_id = undefined
 	deck.listening_to_channel_id = undefined
 	deck.auto_radio_drifted = undefined
@@ -130,7 +131,6 @@ export const defaultAppState: AppState = {
 	theme: undefined,
 	show_track_artwork: true,
 	default_new_deck_volume: 1,
-	autoplay_new_deck: true,
 	show_speed_control: false,
 	show_track_range_control: true,
 	use_pointer_cursor: true,

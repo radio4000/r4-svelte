@@ -24,6 +24,8 @@ Four booleans on the `Deck` type. `compact`/`expanded` are mutually exclusive. T
 
 Deck ID 1 (the default) is hidden until it has queued tracks or an active track. Additional decks are always visible once created.
 
+"New deck" (`playChannelInNewDeck`, `playTrackInNewDeck`) plays when no deck has a track loaded; otherwise it comes `cued`: loaded, silent. Automatic starts (next after a track ends, error skip, broadcast sync) leave it silent. Play, Next, Previous, picking a track or seeking clears the cue, as does the media starting by any other route. Rules and tests in `player/cue.ts`.
+
 ## Mobile layout behavior
 
 On mobile (≤768px) a deck has two states: compact (bottom bar) or expanded (fullscreen) — the mini-bar/now-playing pattern. The in-strip state isn't reachable through interactions:

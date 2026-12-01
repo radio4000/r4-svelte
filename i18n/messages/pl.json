@@ -638,8 +638,6 @@
 	"settings_language_label": "Język",
 	"settings_page_title": "Ustawienia",
 	"settings_player": "Odtwarzacz",
-	"settings_player_autoplay": "Autoodtwarzanie",
-	"settings_player_autoplay_description": "Odtwarzaj utwór automatycznie po otwarciu nowego decka",
 	"settings_player_new_deck_volume": "Głośność nowego decka",
 	"settings_player_speed_control": "Sterowanie prędkością",
 	"settings_player_speed_control_description": "Pokaż suwak prędkości odtwarzania w transporcie decka",

@@ -638,8 +638,6 @@
 	"settings_language_label": "भाषा",
 	"settings_page_title": "सेटिंग्स",
 	"settings_player": "प्लेयर",
-	"settings_player_autoplay": "ऑटो-प्ले",
-	"settings_player_autoplay_description": "नया डेक खोलते समय ट्रैक अपने-आप चलाएँ",
 	"settings_player_new_deck_volume": "नए डेक की आवाज़",
 	"settings_player_speed_control": "स्पीड नियंत्रण",
 	"settings_player_speed_control_description": "डेक नियंत्रण में प्लेबैक स्पीड स्लाइडर दिखाएँ",

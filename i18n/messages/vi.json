@@ -638,8 +638,6 @@
 	"settings_language_label": "Ngôn ngữ",
 	"settings_page_title": "Cài đặt",
 	"settings_player": "Trình phát",
-	"settings_player_autoplay": "Tự phát",
-	"settings_player_autoplay_description": "Tự phát track khi mở một deck mới",
 	"settings_player_new_deck_volume": "Âm lượng deck mới",
 	"settings_player_speed_control": "Điều khiển tốc độ",
 	"settings_player_speed_control_description": "Hiện thanh trượt tốc độ phát trong bộ điều khiển deck",

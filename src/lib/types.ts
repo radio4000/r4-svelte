@@ -70,6 +70,8 @@ export interface Deck {
 	playlist_tracks_filtered?: string[]
 	/** session-only, reset on load */
 	is_playing: boolean
+	/** Session-only. Opened by "New deck" beside another deck: loaded, silent until the person plays it. */
+	cued?: boolean
 	shuffle: boolean
 	/** 0–1 */
 	volume: number
@@ -147,8 +149,6 @@ export interface AppState {
 	show_track_artwork: boolean
 	/** Default volume for new decks: 0 (silent) or 1 (full) */
 	default_new_deck_volume: 0 | 1
-	/** Whether new decks auto-play when a track is loaded */
-	autoplay_new_deck: boolean
 	/** Show playback speed control in deck transport */
 	show_speed_control?: boolean
 	/** Show track progress/range control in deck transport */

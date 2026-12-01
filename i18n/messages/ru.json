@@ -638,8 +638,6 @@
 	"settings_language_label": "Язык",
 	"settings_page_title": "Настройки",
 	"settings_player": "Плеер",
-	"settings_player_autoplay": "Автовоспроизведение",
-	"settings_player_autoplay_description": "Автоматически воспроизводить трек при открытии новой деки",
 	"settings_player_new_deck_volume": "Громкость новой деки",
 	"settings_player_speed_control": "Управление скоростью",
 	"settings_player_speed_control_description": "Показывать ползунок скорости воспроизведения в управлении декой",

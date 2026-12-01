@@ -1,8 +1,8 @@
 /** Deck playback primitives. */
 import {tick} from 'svelte'
-import {appState} from '#lib/app-state.svelte.js'
 import {leaveBroadcast} from '#lib/broadcast-teardown.js'
 import {setUserInitiatedPlay} from '#lib/player/user-initiated-play.js'
+import {applyStart, isExplicitStart} from '#lib/player/cue.js'
 import {logger} from '#lib/logger.js'
 import {capture} from '#lib/analytics.js'
 import {shuffleArray, isDbId} from '#lib/utils.js'
@@ -87,9 +87,10 @@ export async function playTrack(
 	deckId: number,
 	id: string,
 	endReason: PlayEndReason | null,
-	startReason: PlayStartReason
+	startReason: PlayStartReason,
+	{cue = false}: {cue?: boolean} = {}
 ) {
-	log.log('play_track', {deckId, id, endReason, startReason})
+	log.log('play_track', {deckId, id, endReason, startReason, cue})
 	let deck = getDeck(deckId)
 	if (!deck) {
 		// Auto-create deck when all decks have been closed
@@ -107,6 +108,7 @@ export async function playTrack(
 		clearAutoRadio(deck)
 		deck.auto_radio_rotation_start = undefined
 	}
+	const start = applyStart(deck, startReason, cue)
 
 	let track: Track | undefined = tracksCollection.get(id)
 	// After a reload the deck's channel loads behind the first render; next/prev can beat it
@@ -131,20 +133,7 @@ export async function playTrack(
 		return
 	}
 
-	// Set flag for user-initiated playback (respects autoplay setting for fresh decks)
-	const userInitiatedReasons = [
-		'user_click_track',
-		'user_next',
-		'user_prev',
-		'play_channel',
-		'play_search'
-	]
-	if (userInitiatedReasons.includes(startReason)) {
-		const deckAlreadyPlaying = deck.is_playing || deck.playlist_track
-		if (appState.autoplay_new_deck || deckAlreadyPlaying) {
-			setUserInitiatedPlay(deckId, true)
-		}
-	}
+	if (start && isExplicitStart(startReason)) setUserInitiatedPlay(deckId, true)
 
 	capturePlayHistory(deck, track, id, endReason, startReason, isEphemeral)
 
@@ -181,12 +170,17 @@ export async function playTrack(
 	if (player) {
 		player.volume = deck.volume
 		player.muted = deck.volume === 0 ? true : (deck.muted ?? false)
-		play(deckId, player)
+		if (start) play(deckId, player)
 	}
 }
 
 /** Play a channel's tracks latest-first (or from trackId if given), replacing the deck's queue. */
-export async function playChannel(deckId: number, {id, slug}: ChannelRef, trackId?: string) {
+export async function playChannel(
+	deckId: number,
+	{id, slug}: ChannelRef,
+	trackId?: string,
+	{cue = false}: {cue?: boolean} = {}
+) {
 	log.log('play_channel', {deckId, id, slug})
 	leaveBroadcast(deckId)
 	const d = getDeck(deckId)
@@ -199,7 +193,7 @@ export async function playChannel(deckId: number, {id, slug}: ChannelRef, trackI
 	const ids = tracks.map((t) => t.id)
 	loadDeckView(deckId, {sources: [{channels: [slug]}]}, ids)
 	capture('player:channel_play', {channel_slug: slug, shuffle: false})
-	await playTrack(deckId, trackId ?? ids[0], null, 'play_channel')
+	await playTrack(deckId, trackId ?? ids[0], null, 'play_channel', {cue})
 }
 
 // --- Queue loading ---
@@ -246,6 +240,7 @@ export function loadDeckView(
 export async function togglePlayPause(deckId: number) {
 	const deck = getDeck(deckId)
 	let player = getMediaPlayer(deckId)
+	if (deck && (!player || player.paused)) deck.cued = false
 	if (!player) {
 		if (deck) deck.is_playing = true
 		setUserInitiatedPlay(deckId, true)

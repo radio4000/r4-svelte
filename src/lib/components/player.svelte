@@ -227,7 +227,10 @@
 		})
 		didPlay = true
 		userHasPlayed = true
-		if (deck) deck.is_playing = true
+		if (deck) {
+			deck.is_playing = true
+			deck.cued = false
+		}
 		if (deck && mediaElement && 'playbackRate' in mediaElement) {
 			mediaElement.playbackRate = deck.speed ?? 1
 		}
@@ -638,7 +641,10 @@
 				disabled={isListeningToBroadcast}
 				onseek={(val) => {
 					takeResumePosition(deckId)
-					if (deck) deck.media_current_time = val
+					if (deck) {
+						deck.media_current_time = val
+						deck.cued = false
+					}
 					if (mediaElement) mediaElement.currentTime = val
 				}}
 			/>

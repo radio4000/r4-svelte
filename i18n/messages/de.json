@@ -638,8 +638,6 @@
 	"settings_language_label": "Sprache",
 	"settings_page_title": "Einstellungen",
 	"settings_player": "Wiedergabe",
-	"settings_player_autoplay": "Automatisch abspielen",
-	"settings_player_autoplay_description": "Track automatisch abspielen, wenn ein neues Deck geöffnet wird",
 	"settings_player_new_deck_volume": "Lautstärke neuer Decks",
 	"settings_player_speed_control": "Geschwindigkeitsregler",
 	"settings_player_speed_control_description": "Regler für Wiedergabegeschwindigkeit im Deck anzeigen",

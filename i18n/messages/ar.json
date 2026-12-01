@@ -638,8 +638,6 @@
 	"settings_language_label": "اللغة",
 	"settings_page_title": "الإعدادات",
 	"settings_player": "المشغل",
-	"settings_player_autoplay": "تشغيل تلقائي",
-	"settings_player_autoplay_description": "شغّل المسار تلقائياً عند فتح سطح جديد",
 	"settings_player_new_deck_volume": "مستوى صوت السطح الجديد",
 	"settings_player_speed_control": "التحكم في السرعة",
 	"settings_player_speed_control_description": "إظهار منزلق سرعة التشغيل في أدوات السطح",

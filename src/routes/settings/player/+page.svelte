@@ -29,14 +29,6 @@
 			</fieldset>
 
 			<fieldset>
-				<legend>{m.settings_player_autoplay()}</legend>
-				<label>
-					<input type="checkbox" bind:checked={appState.autoplay_new_deck} />
-					{m.settings_player_autoplay_description()}
-				</label>
-			</fieldset>
-
-			<fieldset>
 				<legend>{m.settings_player_speed_control()}</legend>
 				<label>
 					<input type="checkbox" bind:checked={appState.show_speed_control} />
