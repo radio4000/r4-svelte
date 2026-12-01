@@ -221,7 +221,8 @@
 		margin-top: auto;
 		position: sticky;
 		bottom: 0;
-		background: var(--color-interface);
+		/* Same surface as the header, or its rounded buttons show square corners */
+		background: var(--floating-bg);
 		z-index: 1;
 	}
 

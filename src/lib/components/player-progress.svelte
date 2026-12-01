@@ -57,6 +57,9 @@
 	.progress input {
 		flex: 1;
 		z-index: 1;
+		/* Taller hit area for seeking; the negative margin keeps the row height */
+		min-height: 1.25rem;
+		margin-block: -0.25rem;
 	}
 
 	.progress input.inactive {

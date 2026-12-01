@@ -440,11 +440,13 @@
 	:global(html.no-floating-ui) .layout > :global(header) {
 		border: none;
 		border-inline-end: var(--floating-border);
+		border-radius: 0;
 	}
 
 	:global(html.no-floating-ui) .compact-deck-item :global(.deck-compact-bar) {
 		border: none;
 		border-block-start: var(--floating-border);
+		border-radius: 0;
 	}
 
 	.deckExpanded > :global(header) {

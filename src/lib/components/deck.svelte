@@ -158,6 +158,7 @@
 	/* Flush mode: drop the card box; deck-strip adds one-sided seams between decks. */
 	:global(html.no-floating-ui) .deck:not(.expanded):not(.compact) {
 		border: none;
+		border-radius: 0;
 	}
 
 	/* Smoothly resize across compact/normal/expanded instead of snapping —
