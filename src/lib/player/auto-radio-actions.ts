@@ -2,7 +2,8 @@ import {appState} from '#lib/app-state.svelte.js'
 import {leaveBroadcast} from '#lib/broadcast.js'
 import {capture} from '#lib/analytics.js'
 import {logger} from '#lib/logger.js'
-import {loadChannelTracks} from '#lib/player/channel-tracks.js'
+import {loadChannelTracks, loadTrack} from '#lib/player/channel-tracks.js'
+import {tracksCollection} from '#lib/collections/tracks.js'
 import {
 	weeklyShuffle,
 	playbackState,
@@ -106,11 +107,14 @@ export async function resyncAutoRadio(deckId: number) {
 
 	const view = deck.view
 	const slug = view.sources[0]?.channels?.[0]
-	if (!slug) return
 	const rotationStartUnix = deck.auto_radio_rotation_start
 
-	const filtered = processViewTracks(await loadChannelTracks(slug), view)
-	const autoTracks = toAutoTracks(filtered)
+	// A channel view refetches the channel; a search or tag view has no channel to
+	// refetch, so it follows the tracks it joined with, kept in the deck's queue.
+	const tracks = slug
+		? processViewTracks(await loadChannelTracks(slug), view)
+		: await Promise.all(deck.playlist_tracks.map((id) => tracksCollection.get(id) ?? loadTrack(id)))
+	const autoTracks = toAutoTracks(tracks.filter((t): t is Track => Boolean(t)))
 	if (!autoTracks.length) return
 
 	const viewSeed = serializeView(view)
