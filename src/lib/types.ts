@@ -70,6 +70,8 @@ export interface Deck {
 	playlist_tracks_filtered?: string[]
 	/** session-only, reset on load */
 	is_playing: boolean
+	/** Session-only. Opened by "New deck" while another played: loaded, silent until the person plays it. */
+	cued?: boolean
 	shuffle: boolean
 	/** 0–1 */
 	volume: number

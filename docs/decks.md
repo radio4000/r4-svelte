@@ -24,7 +24,7 @@ Four booleans on the `Deck` type. `compact`/`expanded` are mutually exclusive. T
 
 Deck ID 1 (the default) is hidden until it has queued tracks or an active track. Additional decks are always visible once created.
 
-A new deck opened while another deck plays loads its track cued and paused (`playTrack`, unless `appState.new_deck_plays_alongside`). With nothing playing it starts as usual.
+"New deck" (`playChannelInNewDeck`, `playTrackInNewDeck`) opened while another deck plays or is starting comes `cued`: loaded, silent until the person presses play, even if a track errors and the next loads. With nothing playing, or with `appState.new_deck_plays_alongside`, it starts. Nothing else cues; whatever the person plays, plays.
 
 ## Mobile layout behavior
 

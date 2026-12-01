@@ -107,19 +107,41 @@ export async function checkUser(sessionUser?: {id: string}) {
 	}
 }
 
+/** Uncued "New deck" decks still loading, with when they opened: they count as playing
+ *  until the media reports in, so a second "New deck" right after cues. */
+const startingDecks = new Map<number, number>()
+const STARTING_MS = 10_000
+
+/** Open a deck for "New deck". It comes cued (loaded, silent until the person presses play)
+ *  while another deck plays or is starting, unless `new_deck_plays_alongside` is on. */
+function openNewDeck(): {deck: Deck; cue: boolean} {
+	const now = Date.now()
+	const othersPlaying = Object.values(appState.decks).some(
+		(d) => d.is_playing || now - (startingDecks.get(d.id) ?? 0) < STARTING_MS
+	)
+	const cue = othersPlaying && !appState.new_deck_plays_alongside
+	const deck = openDeck()
+	if (!cue) startingDecks.set(deck.id, now)
+	return {deck, cue}
+}
+
 /** Play a track in a fresh deck rather than the active one (e.g. "open in new deck"). */
 export async function playTrackInNewDeck(trackId: string, slug?: string) {
-	const deck = openDeck()
+	const {deck, cue} = openNewDeck()
 	if (slug && !tracksCollection.get(trackId)) {
 		await loadChannelTracks(slug)
 	}
-	await playTrack(deck.id, trackId, null, 'user_click_track')
+	await playTrack(deck.id, trackId, null, 'user_click_track', {cue}).finally(() => {
+		if (!getDeck(deck.id)?.playlist_track) startingDecks.delete(deck.id)
+	})
 }
 
 /** Play a channel in a fresh deck rather than the active one (e.g. "open in new deck"). */
 export async function playChannelInNewDeck(channel: ChannelRef) {
-	const deck = openDeck()
-	await playChannel(deck.id, channel)
+	const {deck, cue} = openNewDeck()
+	await playChannel(deck.id, channel, undefined, {cue}).finally(() => {
+		if (!getDeck(deck.id)?.playlist_track) startingDecks.delete(deck.id)
+	})
 }
 
 /** Play channel starting from random track with shuffle enabled */

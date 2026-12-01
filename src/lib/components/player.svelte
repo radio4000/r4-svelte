@@ -226,7 +226,10 @@
 		})
 		didPlay = true
 		userHasPlayed = true
-		if (deck) deck.is_playing = true
+		if (deck) {
+			deck.is_playing = true
+			deck.cued = false
+		}
 		if (deck && mediaElement && 'playbackRate' in mediaElement) {
 			mediaElement.playbackRate = deck.speed ?? 1
 		}

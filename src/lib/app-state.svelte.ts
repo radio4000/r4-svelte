@@ -7,6 +7,7 @@ function resetTransientDeckState(deck: Deck): Deck {
 	deck.queue_filter = undefined
 	deck.playlist_tracks_filtered = undefined
 	deck.is_playing = false
+	deck.cued = undefined
 	deck.broadcasting_channel_id = undefined
 	deck.listening_to_channel_id = undefined
 	deck.auto_radio_drifted = undefined
@@ -159,6 +160,8 @@ function loadState(): AppState {
 		const storedState = typeof localStorage !== 'undefined' ? localStorage.getItem(STATE_KEY) : null
 		if (storedState) {
 			const parsed = JSON.parse(storedState)
+			// Retired Dec 2026: "Auto-play" off is now the default whenever another deck plays (PR #265).
+			delete parsed.autoplay_new_deck
 			state = {...state, ...parsed}
 			for (const [id, deck] of Object.entries(state.decks)) {
 				state.decks[Number(id)] = normalizeLoadedDeck(Number(id), deck as Deck)
