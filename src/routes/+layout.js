@@ -5,7 +5,8 @@ import {logger} from '#lib/logger.js'
 import {sdk} from '@radio4000/sdk'
 import {queryClient} from '#lib/collections/query-client.js'
 import {tracksCollection, addTrack, updateTrack, deleteTrack} from '#lib/collections/tracks.js'
-import {loadChannelTracks} from '#lib/player/channel-tracks.js'
+import {loadChannelTracks, loadTrack} from '#lib/player/channel-tracks.js'
+import {isDbId} from '#lib/utils.js'
 import {trackMetaCollection} from '#lib/collections/track-meta.js'
 import {channelsCollection} from '#lib/collections/channels.js'
 import {spamDecisionsCollection} from '#lib/collections/spam-decisions.js'
@@ -66,6 +67,27 @@ async function restoreDeckTracks() {
 			loadChannelTracks(slug).catch((err) => log.warn('deck_tracks_restore_failed', {slug, err}))
 		)
 	)
+	await Promise.all(Object.values(appState.decks).map(skipMissingDeckTrack))
+}
+
+/**
+ * A saved track deleted since the last visit would leave its deck without a player.
+ * Move the deck to the next track in its queue that still exists, and drop the gone one.
+ * @param {import('#lib/types.js').Deck} deck
+ */
+async function skipMissingDeckTrack(deck) {
+	const id = deck.playlist_track
+	if (!id || !isDbId(id) || tracksCollection.get(id)) return
+	if (await loadTrack(id).catch(() => undefined)) return
+	const deckQueue = queue.getActiveQueue(deck)
+	const from = deckQueue.indexOf(id)
+	const next = [...deckQueue.slice(from + 1), ...deckQueue.slice(0, Math.max(from, 0))].find((t) =>
+		tracksCollection.get(t)
+	)
+	log.warn('deck_track_missing', {deckId: deck.id, id, next})
+	deck.playlist_tracks = deck.playlist_tracks.filter((t) => t !== id)
+	deck.playlist_tracks_shuffled = deck.playlist_tracks_shuffled.filter((t) => t !== id)
+	deck.playlist_track = next
 }
 
 async function preload() {
