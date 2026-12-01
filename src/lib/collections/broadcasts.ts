@@ -16,6 +16,14 @@ const BROADCAST_SELECT = `
 	channels:channels_with_tracks (*)
 `
 
+/** A live broadcaster rewrites its row's track_played_at every 15–20s. Older than this, it's gone. */
+export const BROADCAST_STALE_MS = 60000
+
+/** Whether a broadcast row has heard from its broadcaster lately. */
+export function isBroadcastFresh(b: {track_played_at?: string | null}, now = Date.now()): boolean {
+	return now - Date.parse(b.track_played_at ?? '') < BROADCAST_STALE_MS
+}
+
 /** Fetch all active broadcasts with their channel and track data. */
 export async function readBroadcasts(): Promise<BroadcastWithChannel[]> {
 	const {data, error} = await sdk.supabase.from('broadcast').select(BROADCAST_SELECT)
@@ -45,7 +53,7 @@ export const broadcastsCollection = createCollection(
 		queryFn: async () => {
 			const broadcasts = await readBroadcasts()
 			syncBroadcastingState(broadcasts)
-			return broadcasts
+			return broadcasts.filter((b) => isBroadcastFresh(b))
 		}
 	})
 )
@@ -53,14 +61,16 @@ export const broadcastsCollection = createCollection(
 /** Reconcile broadcastsCollection state from a fresh snapshot. */
 function reconcileBroadcastsSnapshot(broadcasts: BroadcastWithChannel[]): void {
 	if (broadcastsCollection.status !== 'ready') return
-	const nextIds = new Set(broadcasts.map((b) => b.channel_id))
-	for (const b of broadcasts) broadcastsCollection.utils.writeUpsert(b)
+	const fresh = broadcasts.filter((b) => isBroadcastFresh(b))
+	const nextIds = new Set(fresh.map((b) => b.channel_id))
+	for (const b of fresh) broadcastsCollection.utils.writeUpsert(b)
 	for (const existing of broadcastsCollection.state.values()) {
 		if (!nextIds.has(existing.channel_id) && broadcastsCollection.state.has(existing.channel_id)) {
 			broadcastsCollection.utils.writeDelete(existing.channel_id)
 		}
 	}
-	syncBroadcastingState([...broadcastsCollection.state.values()])
+	// Stale rows still exist: only a deleted row ends your own broadcast here.
+	syncBroadcastingState(broadcasts)
 }
 
 /** Sync broadcasting_channel_id on all decks from the broadcasts list. */
@@ -90,6 +100,13 @@ if (typeof window !== 'undefined') {
 			if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
 				const newData = payload.new as {channel_id: string}
 				const broadcast = await readBroadcast(newData.channel_id)
+				// A closed tab marks its row stale on the way out
+				if (broadcast && !isBroadcastFresh(broadcast)) {
+					if (broadcastsCollection.state.has(broadcast.channel_id)) {
+						broadcastsCollection.utils.writeDelete(broadcast.channel_id)
+					}
+					return
+				}
 				if (broadcast) {
 					broadcastsCollection.utils.writeUpsert(broadcast)
 					syncBroadcastingState([...broadcastsCollection.state.values()])
@@ -117,8 +134,16 @@ if (typeof window !== 'undefined') {
 	import.meta.hot?.dispose(() => sdk.supabase.removeChannel(channel))
 }
 
-// Refresh broadcasts on tab focus (realtime handles the rest).
+// Refresh broadcasts on tab focus (realtime handles the rest), and drop
+// broadcasts whose tab died without saying so.
 if (typeof window !== 'undefined') {
+	setInterval(() => {
+		if (broadcastsCollection.status !== 'ready') return
+		for (const b of [...broadcastsCollection.state.values()]) {
+			if (!isBroadcastFresh(b)) broadcastsCollection.utils.writeDelete(b.channel_id)
+		}
+	}, 10000)
+
 	const refreshBroadcasts = async () => {
 		try {
 			const broadcasts = await readBroadcasts()
