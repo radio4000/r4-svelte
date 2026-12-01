@@ -5,8 +5,7 @@ import {logger} from '#lib/logger.js'
 import {loadChannelTracks, loadTrack} from '#lib/player/channel-tracks.js'
 import {tracksCollection} from '#lib/collections/tracks.js'
 import {
-	weeklyShuffle,
-	playbackState,
+	scheduleAt,
 	toAutoTracks,
 	hasAutoRadioCoverage,
 	epochFromTracks,
@@ -17,7 +16,7 @@ import {getDeck, clearAutoRadio} from '#lib/decks.js'
 import {openDeck} from '#lib/player/open-deck.js'
 import {processViewTracks} from '#lib/views.svelte.js'
 import {serializeView, viewLabel, normalizeView, type View} from '#lib/views.js'
-import type {Track, ChannelRef} from '#lib/types.js'
+import type {Deck, Track, ChannelRef} from '#lib/types.js'
 import {
 	getMediaPlayer,
 	loadDeckView,
@@ -43,14 +42,10 @@ export async function joinAutoRadio(deckId: number, tracks: Track[], view?: View
 
 	const rotationStartUnix = epochFromTracks(autoTracks)
 	const viewSeed = view ? serializeView(view) : undefined
-	const {tracks: shuffled, totalDuration} = weeklyShuffle(
-		autoTracks,
-		rotationStartUnix,
-		Date.now(),
-		viewSeed
-	)
-	const snap = playbackState(shuffled, totalDuration, rotationStartUnix, Date.now())
-	if (!snap) return
+	const clock: Clock = {tracks: autoTracks, rotationStartUnix, viewSeed}
+	const schedule = scheduleAt(autoTracks, rotationStartUnix, Date.now(), viewSeed)
+	if (!schedule) return
+	const {tracks: shuffled, snap} = schedule
 
 	// Without a deck the playlist below lands nowhere and playTrack queues newest-first.
 	if (!getDeck(deckId)) deckId = openDeck().id
@@ -72,32 +67,73 @@ export async function joinAutoRadio(deckId: number, tracks: Track[], view?: View
 	const mediaElement = getMediaPlayer(deckId)
 	if (mediaElement && 'playbackRate' in mediaElement) mediaElement.playbackRate = 1
 
-	await seekToAutoRadioOffset(deckId, shuffled, totalDuration, rotationStartUnix)
+	await landOnClock(deckId, clock, snap.currentTrack.id)
 }
 
-/** Wait for the media player to be ready, then seek to the current auto-radio offset. */
-async function seekToAutoRadioOffset(
-	deckId: number,
-	shuffled: AutoTrack[],
-	totalDuration: number,
+/** What a deck's schedule is computed from. */
+interface Clock {
+	tracks: AutoTrack[]
 	rotationStartUnix: number
-) {
+	viewSeed?: string
+}
+
+/** The deck's clock, or null when it isn't on auto-radio or not all its tracks are loaded
+ *  (a partial set shuffles differently from everyone else's). */
+function deckClock(deck: Deck | undefined): Clock | null {
+	if (!deck?.auto_radio || deck.auto_radio_rotation_start == null) return null
+	const loaded = deck.playlist_tracks.map((id) => tracksCollection.get(id)).filter(Boolean)
+	const tracks = toAutoTracks(loaded as Track[])
+	if (!tracks.length || tracks.length !== deck.playlist_tracks.length) return null
+	return {
+		tracks,
+		rotationStartUnix: deck.auto_radio_rotation_start,
+		viewSeed: deck.view ? serializeView(deck.view) : undefined
+	}
+}
+
+function markSynced(deckId: number) {
+	const d = getDeck(deckId)
+	if (!d) return
+	d.auto_radio_drifted = false
+	d.auto_radio_synced_at = Date.now()
+}
+
+const landingJobs = new Map<number, number>()
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Seek `trackId` to the clock's offset once its media is ready, twice (SoundCloud can drop
+ *  the first seek while buffering). Rechecks after every wait: stops when the deck left
+ *  auto-radio, another landing started, or another track was picked; when the clock moved
+ *  on to the next slot while this one loaded, plays that track instead of seeking the old one. */
+async function landOnClock(deckId: number, clock: Clock, trackId: string) {
+	const job = (landingJobs.get(deckId) ?? 0) + 1
+	landingJobs.set(deckId, job)
 	const deadline = performance.now() + 8000
+	let seeks = 0
 	while (performance.now() < deadline) {
-		const el = getMediaPlayer(deckId)
-		const hasDuration = el && Number.isFinite(el.duration) && el.duration > 0
-		const hasStarted = el && el.currentTime > 0
-		if (hasDuration || hasStarted) {
-			const freshSnap = playbackState(shuffled, totalDuration, rotationStartUnix, Date.now())
-			if (freshSnap) seekTo(deckId, freshSnap.offsetSeconds)
-			// SoundCloud may process seeks asynchronously and silently drop the first one
-			// while still buffering. Retry once after a short wait with a freshly computed offset.
-			await new Promise((r) => setTimeout(r, 350))
-			const retrySnap = playbackState(shuffled, totalDuration, rotationStartUnix, Date.now())
-			if (retrySnap) seekTo(deckId, retrySnap.offsetSeconds)
-			break
+		const deck = getDeck(deckId)
+		if (landingJobs.get(deckId) !== job || !deck?.auto_radio || deck.playlist_track !== trackId)
+			return
+		const schedule = scheduleAt(clock.tracks, clock.rotationStartUnix, Date.now(), clock.viewSeed)
+		if (!schedule) return
+		const {currentTrack, offsetSeconds} = schedule.snap
+		if (currentTrack.id !== trackId) {
+			log.log('landing_next_slot', {deckId, from: trackId, to: currentTrack.id})
+			trackId = currentTrack.id
+			seeks = 0
+			await playTrack(deckId, trackId, null, 'auto_next')
+			markSynced(deckId)
+			continue
 		}
-		await new Promise((r) => setTimeout(r, 150))
+		const el = getMediaPlayer(deckId)
+		const onTrack = el?.getAttribute('src') === currentTrack.url
+		const ready =
+			el && onTrack && ((Number.isFinite(el.duration) && el.duration > 0) || el.currentTime > 0)
+		if (ready) {
+			seekTo(deckId, offsetSeconds)
+			if (++seeks === 2) return
+		}
+		await sleep(seeks ? 350 : 150)
 	}
 }
 
@@ -118,14 +154,10 @@ export async function resyncAutoRadio(deckId: number) {
 	if (!autoTracks.length) return
 
 	const viewSeed = serializeView(view)
-	const {tracks: shuffled, totalDuration} = weeklyShuffle(
-		autoTracks,
-		rotationStartUnix,
-		Date.now(),
-		viewSeed
-	)
-	const snap = playbackState(shuffled, totalDuration, rotationStartUnix, Date.now())
-	if (!snap) return
+	const clock: Clock = {tracks: autoTracks, rotationStartUnix, viewSeed}
+	const schedule = scheduleAt(autoTracks, rotationStartUnix, Date.now(), viewSeed)
+	if (!schedule) return
+	const {tracks: shuffled, snap} = schedule
 	const label = viewLabel(view) || undefined
 
 	const ids = shuffled.map((t) => t.id)
@@ -144,12 +176,50 @@ export async function resyncAutoRadio(deckId: number) {
 		if (label) d.playlist_title = label
 	}
 
-	if (isSameTrack) {
-		await seekToAutoRadioOffset(deckId, shuffled, totalDuration, rotationStartUnix)
-		if (!getDeck(deckId)?.is_playing) togglePlayPause(deckId)
-	} else {
-		await seekToAutoRadioOffset(deckId, shuffled, totalDuration, rotationStartUnix)
+	await landOnClock(deckId, clock, snap.currentTrack.id)
+	if (isSameTrack && !getDeck(deckId)?.is_playing) togglePlayPause(deckId)
+}
+
+/** A track ended on an auto-radio deck: play what the clock has on now, at its offset,
+ *  instead of the next track in the queue. Every switch takes a second or two the schedule
+ *  doesn't count, and ads or buffering take more, so following the queue left a deck one
+ *  more gap behind per track. Nothing corrected that until the tab came back into view.
+ *  A track that ends before its slot does (its media is shorter than its stored duration)
+ *  goes on to the schedule's next track, from the top. Resolves false when the deck isn't
+ *  on the clock or its tracks aren't all loaded, so the queue should advance as usual. */
+export async function advanceAutoRadio(deckId: number): Promise<boolean> {
+	const deck = getDeck(deckId)
+	const clock = deckClock(deck)
+	if (!deck || !clock) return false
+	const schedule = scheduleAt(clock.tracks, clock.rotationStartUnix, Date.now(), clock.viewSeed)
+	if (!schedule) return false
+	const {currentTrack, nextTrack} = schedule.snap
+
+	if (currentTrack.id === deck.playlist_track) {
+		await playTrack(deckId, nextTrack.id, 'track_completed', 'auto_next')
+		markSynced(deckId)
+		return true
 	}
+	log.log('advance_to_schedule', {deckId, from: deck.playlist_track, to: currentTrack.id})
+	await playTrack(deckId, currentTrack.id, 'track_completed', 'auto_next')
+	markSynced(deckId)
+	await landOnClock(deckId, clock, currentTrack.id)
+	return true
+}
+
+/** A deck's track ended. Listeners wait for the broadcaster, auto-radio follows the clock,
+ *  any other deck moves on in its queue. */
+export async function trackEnded(deckId: number, next: (deckId: number) => void) {
+	const deck = getDeck(deckId)
+	if (!deck || deck.listening_to_channel_id) return
+	if (deck.auto_radio) {
+		const moved = await advanceAutoRadio(deckId).catch((error) => {
+			log.warn('advance_auto_radio_failed', (error as Error).message)
+			return false
+		})
+		if (moved) return
+	}
+	next(deckId)
 }
 
 if (typeof document !== 'undefined') {

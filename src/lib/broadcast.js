@@ -396,8 +396,9 @@ function applyBroadcastFieldsToMedia(mediaEl, fields) {
 /**
  * @param {number} deckId
  * @param {Partial<BroadcastDeckState> & {channel_id: string}} broadcast
+ * @param {number} [seq] State message this came from; a newer one takes over after any await.
  */
-async function playBroadcastTrack(deckId, broadcast) {
+async function playBroadcastTrack(deckId, broadcast, seq) {
 	const {track_id, channel_id} = broadcast
 	if (!track_id) return false
 
@@ -421,11 +422,14 @@ async function playBroadcastTrack(deckId, broadcast) {
 		}
 	}
 	if (!track) return false
+	// A slow load can finish after a newer track change already played; don't start the old one.
+	if (isSuperseded(channel_id, seq)) return false
 
 	const seekTime = calculateSeekTime(broadcast, track)
 	// Ensure autoplay can start from a user-initiated join
 	setUserInitiatedPlay(deckId, true)
 	await playTrack(deckId, track_id, null, 'broadcast_sync')
+	if (isSuperseded(channel_id, seq)) return false
 	if (seekTime !== undefined) {
 		const seekJobId = nextSeekJobId(deckId)
 		await seekWhenReady(deckId, seekTime, seekJobId)
@@ -813,7 +817,7 @@ async function syncDeckToBroadcastState(deckId, channelId, state, seq) {
 		...pickBroadcastFields(state)
 	})
 	if (trackChanged) {
-		await playBroadcastTrack(deckId, {...state, channel_id: channelId})
+		await playBroadcastTrack(deckId, {...state, channel_id: channelId}, seq)
 		return
 	}
 
