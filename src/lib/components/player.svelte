@@ -236,6 +236,8 @@
 		const resume = takeResumePosition(deckId)
 		if (resume && resume.track_id === deck?.playlist_track && !followsClock(deck))
 			seekTo(deckId, resume.seconds)
+		// An auto-radio deck restored from a reload has never synced this session: join live time.
+		if (deck?.auto_radio && !deck.auto_radio_synced_at) resyncAutoRadio(deckId)
 		// Update track duration if missing (only for owned channels, once per track)
 		if (
 			track &&
