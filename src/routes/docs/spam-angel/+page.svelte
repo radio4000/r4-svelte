@@ -60,9 +60,12 @@
 	const quarantinedQuery = createQuery(() => ({
 		queryKey: ['spam-angel', 'quarantined'],
 		queryFn: async () => {
-			const {data, error} = await sdk.supabase.rpc('quarantined_accounts')
+			// Not in the sdk's types until it ships with supabase#60.
+			const {data, error} = await sdk.supabase.rpc(/** @type {any} */ ('quarantined_accounts'))
 			if (error) throw error
-			return data ?? []
+			return /** @type {Array<{user_id: string, channel_slugs: string[], purge_at: string | null}>} */ (
+				data ?? []
+			)
 		},
 		enabled: isAdmin
 	}))
