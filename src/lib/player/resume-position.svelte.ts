@@ -50,7 +50,8 @@ if (typeof window !== 'undefined') {
 			// Paused in the outro: resuming there would play a moment and skip to the next track.
 			if ((deck.media_duration ?? Infinity) - seconds < END_MARGIN_SECONDS) continue
 			const unplayed = pendingResumeSeconds(deck)
-			if (!seconds && unplayed) positions[deck.id] = {track_id: deck.playlist_track, seconds: unplayed}
+			if (!seconds && unplayed)
+				positions[deck.id] = {track_id: deck.playlist_track, seconds: unplayed}
 			else if (seconds) positions[deck.id] = {track_id: deck.playlist_track, seconds}
 		}
 		localStorage.setItem(RESUME_KEY, JSON.stringify(positions))

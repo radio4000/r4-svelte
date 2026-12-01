@@ -14,7 +14,7 @@ Broadcast cleanup is handled inside `broadcast.js` liveness monitoring (not UI h
 
 While live, the broadcaster rewrites its row every 15–20s, which bumps `track_played_at`. That column is the heartbeat. A row more than a minute old is treated as gone: every listing of live broadcasts (`broadcastsCollection`) drops it, and checks again every 10s, so a crashed or offline tab disappears within about a minute.
 
-Closing the tab backdates the heartbeat, so the broadcast disappears at once. It doesn't delete the row, because a reload looks the same as a close, and a delete would kick listeners off. After a reload, the broadcast resumes the first time that deck plays again, as long as its session is still there.
+Closing the tab sets the heartbeat to 1970, so the broadcast disappears at once. It doesn't delete the row, because a reload looks the same as a close, and a delete would kick listeners off. After a reload, the broadcast resumes the first time that deck plays again, as long as its session is still there.
 
 Stale rows are deleted by a pg_cron job on production, every 5 minutes, for rows older than 10 minutes. It isn't in the supabase repo's migrations.
 
@@ -22,7 +22,7 @@ Stale rows are deleted by a pg_cron job on production, every 5 minutes, for rows
 
 Each broadcast is a session, named by its row's `created_at`, which is set on insert and never updated. Only the window holding the session sends. Its heartbeat, resume, close and stop only touch the row while the session matches. A window whose session is gone (stopped, or replaced by a newer broadcast) stops sending, and listeners ignore its state messages, which carry the session.
 
-Starting inserts the row, never upserts. The channel is the primary key, so when two windows press Broadcast at once only one insert lands; the other shows "Live elsewhere". A stale row is deleted first, so a closed tab doesn't block a new broadcast.
+Starting inserts the row, never upserts. The channel is the primary key, so when two windows press Broadcast at once only one insert lands; the other shows "Live elsewhere". A closed tab's row, or one not written to for a minute, is deleted first, in the same statement that checks it. That minute is judged by server time: the database stamps `updated_at` on every write, and the server's clock comes from a response's Date header. A browser clock that runs fast can't declare a live broadcast stale.
 
 ## Live elsewhere
 

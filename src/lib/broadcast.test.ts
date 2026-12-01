@@ -54,7 +54,7 @@ vi.mock('@radio4000/sdk', () => {
 		select: () => query,
 		eq: () => query,
 		single: () => query,
-		throwOnError: async () => ({data: {decks: []}})
+		throwOnError: async () => ({data: {decks: [], created_at: 'new'}})
 	}
 	const channel = () => {
 		const ch = {
@@ -72,7 +72,6 @@ vi.mock('@radio4000/sdk', () => {
 })
 
 const {joinBroadcast} = await import('./broadcast.js')
-const {broadcastsCollection} = await import('#lib/collections/broadcasts.js')
 
 const A = 'aaaaaaaa-0000-0000-0000-000000000000'
 const B = 'bbbbbbbb-0000-0000-0000-000000000000'
@@ -100,12 +99,11 @@ it('a slow track load that finishes last does not replace the newer track', asyn
 	expect(playTrack).not.toHaveBeenCalledWith(deckId, A, null, 'broadcast_sync')
 })
 
-it('ignores a sender whose broadcast was stopped and replaced while it was offline', async () => {
+it('drops state from any session but the one joined, e.g. an old sender back online', async () => {
 	await joinBroadcast(1, 'replaced')
 	const onState = stateHandlers.at(-1) as (msg: unknown) => void
 	loaded.set(A, {id: A})
 	loaded.set(B, {id: B})
-	;(broadcastsCollection.state as Map<string, unknown>).set('replaced', {created_at: 'new'})
 
 	onState({
 		payload: {channel_id: 'replaced', seq: 10, session: 'new', decks: [{index: 0, track_id: A}]}

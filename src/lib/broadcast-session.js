@@ -4,18 +4,26 @@
  * updates, resumes or deletes the row while its session matches, so a window that
  * missed a Stop can't bring back or clobber a broadcast started after it.
  *
+ * Staleness here is judged on server time only: `updated_at`, which the database stamps
+ * on every write, against the server's clock. Browsers' clocks can be off by minutes.
+ *
  * `db` is a Supabase client.
  */
 
+/** `track_played_at` of a broadcast whose tab closed: free to take over at once. */
+export const CLOSED_AT = '1970-01-01T00:00:00Z'
+
 /**
  * Start a broadcast. The row's primary key is the channel, so of two windows starting at
- * once only one insert lands. A stale row (a closed or crashed tab) is cleared first.
+ * once only one insert lands. A row left by a closed tab, or not written to for
+ * `staleMs` by the server's clock, is deleted first, in the same statement that checks it.
  * @param {any} db
  * @param {{channel_id: string} & Record<string, unknown>} row
- * @param {string} staleBefore ISO time: a row whose heartbeat is older is gone
+ * @param {() => Promise<number>} serverNow The server's clock, in ms
+ * @param {number} staleMs
  * @returns {Promise<string | null>} The new session, or null when someone else is live.
  */
-export async function claimBroadcast(db, row, staleBefore) {
+export async function claimBroadcast(db, row, serverNow, staleMs) {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		try {
 			const {data} = await db
@@ -29,11 +37,13 @@ export async function claimBroadcast(db, row, staleBefore) {
 			// 23505: the channel already has a row.
 			if (/** @type {{code?: string}} */ (error).code !== '23505') throw error
 		}
+		if (attempt) break
+		const staleBefore = new Date((await serverNow()) - staleMs).toISOString()
 		await db
 			.from('broadcast')
 			.delete()
 			.eq('channel_id', row.channel_id)
-			.lt('track_played_at', staleBefore)
+			.or(`updated_at.lt."${staleBefore}",track_played_at.eq."${CLOSED_AT}"`)
 			.throwOnError()
 	}
 	return null

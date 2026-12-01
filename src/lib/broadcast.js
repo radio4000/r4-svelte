@@ -42,7 +42,7 @@ import {
 	packEphemeralTrack,
 	unpackEphemeralTrack
 } from '#lib/broadcast-utils.js'
-import {claimBroadcast, refreshBroadcast, endBroadcast} from '#lib/broadcast-session.js'
+import {claimBroadcast, refreshBroadcast, endBroadcast, CLOSED_AT} from '#lib/broadcast-session.js'
 import {capture} from '#lib/analytics.js'
 
 /** @typedef {import('#lib/types.js').Broadcast} Broadcast */
@@ -144,6 +144,7 @@ export async function joinBroadcast(deckId, channelId) {
 				.single()
 				.throwOnError()
 		)
+		if (data?.created_at) listenSessions.set(channelId, data.created_at)
 
 		// Prefetch all tracks for this channel
 		const broadcast = broadcastsCollection.state.get(channelId)
@@ -252,11 +253,24 @@ function broadcastRow(channelId) {
 	}
 }
 
+/** The session each joined broadcast is on, by channel. State from any other session is dropped. */
+/** @type {Map<string, string>} */
+const listenSessions = new Map()
+
 /** This window's broadcast sessions (the row's created_at), by channel. See broadcast-session.js. */
 /** @type {Map<string, string>} */
 const sessions = new Map()
 
-const staleBefore = () => new Date(Date.now() - BROADCAST_STALE_MS).toISOString()
+/** The server's clock, from the Date header of a tiny request. */
+async function serverNow() {
+	const res = await fetch(`${SUPABASE_URL}/rest/v1/broadcast?select=channel_id&limit=0`, {
+		headers: {apikey: SUPABASE_KEY},
+		cache: 'no-store'
+	})
+	const now = Date.parse(res.headers.get('date') ?? '')
+	if (Number.isNaN(now)) throw new Error('No server time')
+	return now
+}
 
 /**
  * Rewrite this window's broadcast row. When its session is over (stopped from another
@@ -300,7 +314,12 @@ export async function startBroadcast(channelId, trackId, deckId = appState.activ
 	}
 	const slug = channelsCollection.state.get(channelId)?.slug
 	if (slug) await loadChannelTracks(slug)
-	const session = await claimBroadcast(sdk.supabase, broadcastRow(channelId), staleBefore())
+	const session = await claimBroadcast(
+		sdk.supabase,
+		broadcastRow(channelId),
+		serverNow,
+		BROADCAST_STALE_MS
+	)
 	if (!session) {
 		log.log(`live_elsewhere @${label(channelId)}`)
 		return false
@@ -684,8 +703,8 @@ function startBroadcastStateListener(channelId) {
 		.on('broadcast', {event: 'state'}, (payload) => {
 			// Drop a sender whose broadcast is over, e.g. a window coming back online after a Stop.
 			const session = payload?.payload?.session
-			const current = broadcastsCollection.state.get(channelId)?.created_at
-			if (session && current && session !== current) return
+			const expected = listenSessions.get(channelId)
+			if (session && expected && session !== expected) return
 			const seq = payload?.payload?.seq ?? payload?.seq
 			if (typeof seq === 'number') {
 				const lastSeq = lastReceivedStateSeqByChannel.get(channelId) ?? 0
@@ -726,6 +745,8 @@ function startBroadcastTableListener(channelId) {
 					return
 				}
 				log.debug(`table_change @${label(channelId)}`)
+				const session = /** @type {{created_at?: string}} */ (payload?.new)?.created_at
+				if (session) listenSessions.set(channelId, session)
 				const stateChannel = broadcastStateListeners.get(channelId)
 				if (stateChannel) {
 					stateChannel.send({
@@ -1010,7 +1031,7 @@ if (typeof window !== 'undefined') {
 				Prefer: 'return=minimal'
 			},
 			body: JSON.stringify({
-				track_played_at: new Date(Date.now() - BROADCAST_STALE_MS * 2).toISOString()
+				track_played_at: CLOSED_AT
 			})
 		})
 	})
