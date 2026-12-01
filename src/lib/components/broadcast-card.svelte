@@ -9,6 +9,7 @@
 	import {inArray} from '@tanstack/db'
 	import {tracksCollection} from '#lib/collections/tracks.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
+	import {isDbId} from '#lib/utils.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import Icon from '#lib/components/icon.svelte'
@@ -20,8 +21,10 @@
 	const channel = $derived(broadcast.channels)
 	// A channel can broadcast several decks at once; the card shows each one
 	const decks = $derived(broadcast.decks?.length ? broadcast.decks : [undefined])
-	// Decks carry only the track id; the title and duration come from the track
-	const trackIds = $derived(decks.map((d) => d?.track_id).filter((id) => !!id))
+	// Decks carry only the track id; the title and duration come from the track.
+	// Unsaved (ephemeral) tracks aren't in the database and bring their own title;
+	// one of their ids in the query would fail the lookup for the saved ones too.
+	const trackIds = $derived(decks.map((d) => d?.track_id).filter((id) => isDbId(id)))
 	const tracksQuery = useLiveQuery((q) => {
 		const ids = trackIds
 		return ids.length ? q.from({t: tracksCollection}).where(({t}) => inArray(t.id, ids)) : null
