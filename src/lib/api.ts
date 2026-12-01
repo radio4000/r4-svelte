@@ -9,6 +9,7 @@ import {getActiveQueue, queueInsertManyAfter, queueNext, queuePrev} from '#lib/p
 import {tracksCollection} from '#lib/collections/tracks.js'
 import {loadChannelTracks} from '#lib/player/channel-tracks.js'
 import {openDeck} from '#lib/player/open-deck.js'
+import {applyStart, newDeckCues, nextStartReason} from '#lib/player/cue.js'
 import {getDeck, clearAutoRadio} from '#lib/decks.js'
 import {
 	clearQueueFilter,
@@ -107,41 +108,28 @@ export async function checkUser(sessionUser?: {id: string}) {
 	}
 }
 
-/** Uncued "New deck" decks still loading, with when they opened: they count as playing
- *  until the media reports in, so a second "New deck" right after cues. */
-const startingDecks = new Map<number, number>()
-const STARTING_MS = 10_000
-
-/** Open a deck for "New deck". It comes cued (loaded, silent until the person presses play)
- *  while another deck plays or is starting, unless `new_deck_plays_alongside` is on. */
-function openNewDeck(): {deck: Deck; cue: boolean} {
-	const now = Date.now()
-	const othersPlaying = Object.values(appState.decks).some(
-		(d) => d.is_playing || now - (startingDecks.get(d.id) ?? 0) < STARTING_MS
-	)
-	const cue = othersPlaying && !appState.new_deck_plays_alongside
+/** Open a deck for "New deck": cued while another deck plays or is about to
+ *  (unless `new_deck_plays_alongside`), else asked to play from now. */
+function openNewDeck(reason: PlayStartReason): {deck: Deck; cue: boolean} {
+	const cue = newDeckCues(Object.values(appState.decks), Boolean(appState.new_deck_plays_alongside))
 	const deck = openDeck()
-	if (!cue) startingDecks.set(deck.id, now)
+	applyStart(deck, reason, cue)
 	return {deck, cue}
 }
 
 /** Play a track in a fresh deck rather than the active one (e.g. "open in new deck"). */
 export async function playTrackInNewDeck(trackId: string, slug?: string) {
-	const {deck, cue} = openNewDeck()
+	const {deck, cue} = openNewDeck('user_click_track')
 	if (slug && !tracksCollection.get(trackId)) {
 		await loadChannelTracks(slug)
 	}
-	await playTrack(deck.id, trackId, null, 'user_click_track', {cue}).finally(() => {
-		if (!getDeck(deck.id)?.playlist_track) startingDecks.delete(deck.id)
-	})
+	await playTrack(deck.id, trackId, null, 'user_click_track', {cue})
 }
 
 /** Play a channel in a fresh deck rather than the active one (e.g. "open in new deck"). */
 export async function playChannelInNewDeck(channel: ChannelRef) {
-	const {deck, cue} = openNewDeck()
-	await playChannel(deck.id, channel, undefined, {cue}).finally(() => {
-		if (!getDeck(deck.id)?.playlist_track) startingDecks.delete(deck.id)
-	})
+	const {deck, cue} = openNewDeck('play_channel')
+	await playChannel(deck.id, channel, undefined, {cue})
 }
 
 /** Play channel starting from random track with shuffle enabled */
@@ -275,13 +263,7 @@ export function next(deckId: number, endReason: PlayEndReason) {
 	}
 	const nextId = queueNext(activeQueue, deck.playlist_track)
 	if (nextId) {
-		const startReason: PlayStartReason =
-			endReason === 'youtube_error'
-				? 'track_error'
-				: endReason === 'user_next'
-					? 'user_next'
-					: 'auto_next'
-		playTrack(deckId, nextId, endReason, startReason)
+		playTrack(deckId, nextId, endReason, nextStartReason(endReason))
 	} else if (endReason === 'youtube_error') {
 		// Never wrap after a failure: an unplayable queue would retry forever.
 		log.info('Queue ended after playback error: stopping')
@@ -290,7 +272,7 @@ export function next(deckId: number, endReason: PlayEndReason) {
 		deck.is_playing = false
 	} else if (activeQueue.length > 0) {
 		log.info('Queue ended: looping to start')
-		playTrack(deckId, activeQueue[0], endReason, 'auto_next')
+		playTrack(deckId, activeQueue[0], endReason, nextStartReason(endReason))
 	} else {
 		log.info('No next track available')
 	}

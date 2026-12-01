@@ -102,7 +102,10 @@
 				isPlaying={Boolean(deck?.is_playing)}
 				disabled={Boolean(deck?.listening_to_channel_id)}
 				onseek={(val) => {
-					if (deck) deck.media_current_time = val
+					if (deck) {
+						deck.media_current_time = val
+						deck.cued = false
+					}
 					const mediaElement = getMediaPlayer(deckId)
 					if (mediaElement) mediaElement.currentTime = val
 				}}
