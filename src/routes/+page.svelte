@@ -1,15 +1,17 @@
 <script>
+	/** Homepage in sections: your channel, who is live, who you follow, the latest tracks, featured channels. */
 	import {goto} from '$app/navigation'
 	import {resolve} from '$app/paths'
-	import {appState} from '#lib/app-state.svelte.js'
+	import {eq, inArray} from '@tanstack/db'
+	import {appState, authStatus} from '#lib/app-state.svelte.js'
 	import {appName} from '#lib/config.js'
 	import {broadcastsCollection} from '#lib/collections/broadcasts.js'
-	import {channelsCollection, fetchAppStats} from '#lib/collections/channels.js'
+	import {fetchAppStats} from '#lib/collections/channels.js'
+	import {tracksCollection} from '#lib/collections/tracks.js'
+	import {getFeaturedPool, pickFeatured, dailySeed} from '#lib/collections/featured.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {getFollowedChannels, getChannelConnections} from '#lib/followed-channels.svelte.js'
-	import {getFeaturedPool, pickFeatured, dailySeed} from '#lib/collections/featured.js'
 	import {getFeaturedSuggestions} from '#lib/featured-suggestions.svelte.js'
-	import {tracksCollection} from '#lib/collections/tracks.js'
 	import {loadChannelTracks} from '#lib/player/channel-tracks.js'
 	import {
 		getChannelTags,
@@ -19,123 +21,62 @@
 		shuffleSeed
 	} from '#lib/utils.js'
 	import {loadDeckView, newestFirst, playTrack, toggleChannelPlay} from '#lib/api.js'
-	import {isBroadcasting} from '#lib/deck.js'
-	import {authStatus} from '#lib/app-state.svelte.js'
+	import {findChannelDeck} from '#lib/deck.js'
 	import {appPresence} from '#lib/presence.svelte.js'
+	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import ChannelCard from '#lib/components/channel-card.svelte'
-	import ChannelsView from '#lib/components/channels-view.svelte'
-	import ChannelsViewControls from '#lib/components/channels-view-controls.svelte'
+	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
+	import AddTrackDialog from '#lib/components/track-add-dialog.svelte'
+	import BroadcastToggle from '#lib/components/broadcast-toggle.svelte'
+	import Tracklist from '#lib/components/tracklist.svelte'
 	import Dialog from '#lib/components/dialog.svelte'
-	import {not, isNull, eq} from '@tanstack/db'
 	import Icon from '#lib/components/icon.svelte'
 	import PageHeader from '#lib/components/page-header.svelte'
 	import SearchInput from '#lib/components/search-input.svelte'
 	import Seo from '#lib/components/seo.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 
-	const FEATURED_COUNT = 3
+	const FEATURED_COUNT = 12
 	const FEATURED_COUNT_LOGGEDOUT = 20
 	const FEATURED_DAYS = 30
+	const LATEST_COUNT = 20
+	const TAG_COUNT = 13
 
 	const isSignedIn = $derived(!!appState.user)
 	const userChannel = $derived(appState.channel)
-	let homeSearch = $state('')
 
+	let homeSearch = $state('')
 	$effect(() => {
 		const q = homeSearch.trim()
 		if (!q) return
 		goto(`${resolve('search')}?q=${encodeURIComponent(q)}`, {state: {focus: true}})
 	})
 
+	// Your channel: its tracks give the top tags, the description's #tags first
 	const follows = getFollowedChannels()
-	const favoriteChannelIds = $derived(new Set(follows.followedIds))
 	const followerConn = getChannelConnections('followers', () => userChannel?.id, {hydrate: false})
-
-	// Todo checklist: show when channel exists but onboarding is incomplete
-	const showOnboarding = $derived(
-		!follows.isLoading &&
-			!!userChannel &&
-			((userChannel.track_count ?? 0) === 0 ||
-				follows.followedIds.length === 0 ||
-				!userChannel.image)
+	const ownDeck = $derived(
+		userChannel
+			? findChannelDeck(appState.decks, appState.active_deck_id, userChannel.slug)
+			: undefined
 	)
-
-	// Featured channels (not logged in, or no channel)
-	let featuredPool = $state(/** @type {import('#lib/types.js').Channel[]} */ ([]))
-	let featuredLoaded = $state(false)
-
-	const featuredPickCount = $derived(!isSignedIn ? FEATURED_COUNT_LOGGEDOUT : FEATURED_COUNT)
-
-	// Popular tags as listening starting points (logged-out homepage) — cheap:
-	// tagsCollection is a pre-aggregated, hour-cached `tag, count` query, not a
-	// scan over tracks. Clicking one searches that tag across every channel.
-	// Same shape as pickFeatured() for channels: a tight quality window (tags
-	// are already sorted by count desc), shuffled for rotation, sliced to the
-	// pick count — narrow enough that it stays "most used", not the long tail.
-	const DISCOVERY_TAG_COUNT = 20
-	const DISCOVERY_TAG_WINDOW = 24
-	const tagSuggestions = getFeaturedSuggestions()
-	const tagSuggestionsSeed = shuffleSeed()
-	const discoveryTags = $derived(
-		shuffleArray(
-			tagSuggestions.tags.slice(0, DISCOVERY_TAG_WINDOW),
-			seededRandom(tagSuggestionsSeed)
-		).slice(0, DISCOVERY_TAG_COUNT)
-	)
-
-	$effect(() => {
-		if (featuredLoaded) return
-		featuredLoaded = true
-		void (async () => {
-			try {
-				featuredPool = await getFeaturedPool(FEATURED_DAYS)
-			} catch (e) {
-				console.warn('[homepage] failed to load featured channels', e)
-			}
-		})()
-	})
-
-	// Live broadcasts — reactive via useLiveQuery, sorted by most recently active
-	const broadcastsQuery = useLiveQuery(broadcastsCollection)
-	const broadcastRows = $derived(
-		(broadcastsQuery.data ?? []).toSorted((a, b) =>
-			(b.track_played_at ?? '').localeCompare(a.track_played_at ?? '')
-		)
-	)
-	const activeBroadcasts = $derived(broadcastRows.slice(0, 10))
-	const favoriteBroadcastRows = $derived.by(() =>
-		broadcastRows.filter((broadcast) => favoriteChannelIds.has(broadcast.channel_id))
-	)
-	const broadcastCount = $derived(broadcastRows.length)
-	const favoriteBroadcastCount = $derived(favoriteBroadcastRows.length)
-	const userChannelIsBroadcasting = $derived(isBroadcasting(appState.decks, userChannel?.id))
-
-	const userChannelTrackCount = $derived(userChannel?.track_count ?? 0)
-	const showTrackWidget = $derived(userChannelTrackCount > 0)
-
-	const channelTracksQuery = useLiveQuery((q) =>
+	const ownTracksQuery = useLiveQuery((q) =>
 		userChannel?.slug
 			? q.from({t: tracksCollection}).where(({t}) => eq(t.slug, userChannel.slug))
 			: null
 	)
-
-	const userChannelTopTags = $derived.by(() => {
-		if (!userChannel?.slug) return []
-		const channelTracks = /** @type {import('#lib/types.js').Track[]} */ (
-			channelTracksQuery.data ?? []
+	const ownTags = $derived.by(() => {
+		if (!userChannel) return []
+		const byCount = getChannelTags(
+			/** @type {import('#lib/types.js').Track[]} */ (ownTracksQuery.data ?? [])
 		)
-		const featuredTags = extractHashtags(userChannel.description ?? '').map((t) => t.slice(1))
-		const allByCount = getChannelTags(channelTracks)
-		const featuredWithCount = featuredTags
-			.map((tag) => allByCount.find((t) => t.value === tag) ?? {value: tag, count: 0})
-			.slice(0, 13)
-		const topExtra = allByCount
-			.filter((t) => !featuredTags.includes(t.value))
-			.slice(0, 13 - featuredWithCount.length)
-		return [...featuredWithCount, ...topExtra]
+		const featured = extractHashtags(userChannel.description ?? '').map((t) => t.slice(1))
+		const first = featured.map(
+			(tag) => byCount.find((t) => t.value === tag) ?? {value: tag, count: 0}
+		)
+		const rest = byCount.filter((t) => !featured.includes(t.value))
+		return [...first, ...rest].slice(0, TAG_COUNT)
 	})
-
-	const tagsLoading = $derived(showTrackWidget && userChannelTopTags.length === 0)
 
 	async function playChannelTag(tag) {
 		if (!userChannel) return
@@ -153,74 +94,95 @@
 		await playTrack(appState.active_deck_id, tracks[0].id, null, 'play_channel')
 	}
 
-	const showFavoritesWidget = $derived(follows.followedChannels.length > 0)
-	const showFollowersWidget = $derived(followerConn.ids.length > 0)
-	const showFavoriteBroadcastWidget = $derived(favoriteBroadcastCount > 0)
-	const showBroadcastCountWidget = $derived(broadcastCount > 0 && !userChannelIsBroadcasting)
-
-	// All synced channels with coordinates — only queried once map mode is actually
-	// selected, so switching display modes stays the only thing that loads it.
-	const globeChannelsQuery = useLiveQuery((q) =>
-		appState.channels_display === 'map'
-			? q.from({ch: channelsCollection}).where(({ch}) => not(isNull(ch.latitude)))
-			: null
-	)
-	const globeChannels = $derived(
-		(globeChannelsQuery.data ?? []).filter((ch) => (ch.track_count ?? 0) > 10)
-	)
-	const favoriteMapChannels = $derived(follows.followedChannels.filter((ch) => ch.latitude != null))
-	const mapChannels = $derived(
-		isSignedIn && favoriteMapChannels.length > 0 ? favoriteMapChannels : globeChannels
+	const showOnboarding = $derived(
+		!follows.isLoading &&
+			!!userChannel &&
+			(!userChannel.track_count || !follows.followedIds.length || !userChannel.image)
 	)
 
-	// Non-map modes keep the curated daily pick (favorites take priority when any
-	// exist); map mode wants geographic breadth instead, hence mapChannels above.
-	let featuredSeed = $state(dailySeed())
-	const homeChannels = $derived(
-		follows.followedChannels.length > 0
-			? follows.followedChannels
-			: pickFeatured(featuredPool, {count: featuredPickCount, seed: featuredSeed})
+	// Who is live, the channels you follow first; then the rest of who you follow
+	const broadcastsQuery = useLiveQuery(broadcastsCollection)
+	const followedIds = $derived(new Set(follows.followedIds))
+	const liveChannels = $derived(
+		(broadcastsQuery.data ?? [])
+			.toSorted(
+				(a, b) =>
+					Number(followedIds.has(b.channel_id)) - Number(followedIds.has(a.channel_id)) ||
+					(b.track_played_at ?? '').localeCompare(a.track_played_at ?? '')
+			)
+			.map((b) => b.channels)
+			.filter(Boolean)
 	)
-	const homeSectionChannels = $derived(
-		appState.channels_display === 'map' ? mapChannels : homeChannels
+	const liveIds = $derived(new Set(liveChannels.map((c) => c.id)))
+	const followedChannels = $derived(follows.followedChannels.filter((c) => !liveIds.has(c.id)))
+
+	// Latest tracks: from the channels you follow, else from everyone
+	const followedSlugs = $derived(
+		follows.followedChannels
+			.map((c) => c.slug)
+			.toSorted()
+			.join(',')
+	)
+	const latestQuery = useLiveQuery((q) => {
+		const tracks = q.from({t: tracksCollection})
+		const scoped = followedSlugs
+			? tracks.where(({t}) => inArray(t.slug, followedSlugs.split(',')))
+			: tracks
+		return scoped
+			.orderBy(({t}) => t.created_at, {direction: 'desc', stringSort: 'lexical'})
+			.limit(LATEST_COUNT)
+	})
+	const latestTracks = $derived(
+		/** @type {import('#lib/types.js').Track[]} */ (latestQuery.data ?? [])
 	)
 
-	// Stats for not-logged-in users
-	let channelCount = $state(0)
-	let trackCount = $state(0)
+	// Featured: a daily pick from the quality pool
+	let featuredPool = $state(/** @type {import('#lib/types.js').Channel[]} */ ([]))
+	let featuredLoaded = $state(false)
+	$effect(() => {
+		getFeaturedPool(FEATURED_DAYS)
+			.then((pool) => (featuredPool = pool))
+			.catch((e) => console.warn('[homepage] failed to load featured channels', e))
+			.finally(() => (featuredLoaded = true))
+	})
+	const featuredChannels = $derived(
+		pickFeatured(featuredPool, {
+			count: isSignedIn ? FEATURED_COUNT : FEATURED_COUNT_LOGGEDOUT,
+			seed: dailySeed()
+		})
+	)
+
+	// Visitors: popular tags to start listening from, and the network's size.
+	// tagsCollection is pre-aggregated and sorted by count; shuffle the top window for rotation.
+	const tagSuggestions = getFeaturedSuggestions()
+	const tagSeed = shuffleSeed()
+	const discoveryTags = $derived(
+		shuffleArray(tagSuggestions.tags.slice(0, 24), seededRandom(tagSeed)).slice(0, 20)
+	)
+	let stats = $state({channels: 0, tracks: 0})
 	$effect(() => {
 		if (isSignedIn) return
-		fetchAppStats().then((stats) => {
-			channelCount = stats.channels
-			trackCount = stats.tracks
-		})
+		fetchAppStats().then((s) => (stats = s))
 	})
 </script>
 
 <Seo title={m.home_title({appName})} plain />
 
-<div class="homepage" class:signed-in={isSignedIn}>
+<r4-home>
 	<PageHeader wrap>
-		<nav class="home-top-row">
+		<nav>
 			<SearchInput
 				bind:value={homeSearch}
 				debounce={300}
 				placeholder={m.header_search_placeholder()}
 			/>
-			<ChannelsViewControls
-				bind:display={appState.channels_display}
-				bind:order={appState.channels_order}
-				bind:direction={appState.channels_order_direction}
-			/>
 			{#if isSignedIn && authStatus.channelChecked && !userChannel}
-				<a href={resolve('/create-channel')} class="btn primary create-channel-action">
+				<a href={resolve('/create-channel')} class="btn primary">
 					<Icon icon="add" />{m.home_create_channel()}
 				</a>
-			{/if}
-			{#if !isSignedIn}
+			{:else if !isSignedIn}
 				<button
 					class="btn"
-					style="margin-left: auto"
 					onclick={() => (appState.show_welcome_hint = true)}
 					title={m.welcome_title({appName})}
 				>
@@ -228,61 +190,8 @@
 				</button>
 			{/if}
 		</nav>
-		{#if isSignedIn && userChannel && (userChannelTopTags.length > 0 || tagsLoading)}
-			<nav class="home-tags-row">
-				<div class="dashboard-grid dashboard-grid--scroll">
-					<button
-						type="button"
-						class="dashboard-card dashboard-card--link dashboard-card--row dashboard-card--pill"
-						onclick={() => toggleChannelPlay(userChannel)}
-					>
-						<Icon icon="play-fill" size={16} />
-						<span class="chip-label">{m.home_play_all()}</span>
-					</button>
-					{#if tagsLoading}
-						<div
-							class="dashboard-card dashboard-card--row dashboard-card--pill loading-placeholder"
-						>
-							<small>…</small>
-						</div>
-					{/if}
-					{#each userChannelTopTags as { value, count } (value)}
-						<div class="dashboard-card dashboard-card--row dashboard-card--pill">
-							<button
-								class="btn ghost tag-pill-action"
-								onclick={() => playChannelTag(value)}
-								title={m.home_tag_play_title({value})}
-							>
-								<Icon icon="play-fill" />
-							</button>
-							<a
-								class="dashboard-label--tag"
-								href={resolve('/[slug]/tracks', {slug: userChannel.slug}) +
-									`?tags=${encodeURIComponent(value)}`}
-								>#{value} <span class="chip-count">{count}</span></a
-							>
-							<a
-								class="btn ghost tag-pill-action"
-								href={resolve('/search/tracks') + `?q=${encodeURIComponent('#' + value)}`}
-								title={m.home_tag_search_title({value})}
-							>
-								<Icon icon="search" />
-							</a>
-						</div>
-					{/each}
-				</div>
-			</nav>
-		{:else if !isSignedIn && (discoveryTags.length || showBroadcastCountWidget)}
-			<nav class="home-tags-row tabs">
-				{#if showBroadcastCountWidget}
-					<a class="btn chip active top-row-live" href={resolve('channels/broadcasting')}>
-						<Icon icon="signal" size={16} />
-						<span class="chip-label">
-							{m.home_broadcasting()}
-							<strong class="chip-count">{broadcastCount.toLocaleString()}</strong>
-						</span>
-					</a>
-				{/if}
+		{#if !isSignedIn && discoveryTags.length}
+			<nav aria-label={m.home_tag_suggestions_label()}>
 				{#each discoveryTags as tag (tag)}
 					<a class="btn chip" href={resolve('/search') + `?q=${encodeURIComponent('#' + tag)}`}
 						>#{tag}</a
@@ -292,170 +201,181 @@
 		{/if}
 	</PageHeader>
 
-	{#if isSignedIn && userChannel}
-		<!-- Logged in with channel -->
-
-		<section class="section dashboard-section">
-			{#if showTrackWidget || showFavoritesWidget || showFollowersWidget || showFavoriteBroadcastWidget}
-				<div class="dashboard-group">
-					<div class="dashboard-grid dashboard-grid--scroll">
-						{#if showTrackWidget}
-							<a
-								class="dashboard-card dashboard-card--link dashboard-card--row dashboard-card--pill"
-								href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
-							>
-								<Icon icon="unordered-list" size={16} />
-								<span class="chip-label">
-									{m.home_dashboard_tracks()}
-									<strong class="chip-count">{userChannelTrackCount.toLocaleString()}</strong>
-								</span>
-							</a>
-						{/if}
-						{#if showFavoritesWidget}
-							<a
-								class="dashboard-card dashboard-card--link dashboard-card--row dashboard-card--pill"
-								href={resolve('/[slug]/following', {slug: userChannel.slug})}
-							>
-								<Icon icon="favorite-fill" size={16} />
-								<span class="chip-label">
-									{m.home_dashboard_favorites()}
-									<strong class="chip-count"
-										>{follows.followedChannels.length.toLocaleString()}</strong
-									>
-								</span>
-							</a>
-						{/if}
-						{#if showFollowersWidget}
-							<a
-								class="dashboard-card dashboard-card--link dashboard-card--row dashboard-card--pill"
-								href={resolve('/[slug]/followers', {slug: userChannel.slug})}
-							>
-								<Icon icon="users" size={16} />
-								<span class="chip-label">
-									{m.nav_followers()}
-									<strong class="chip-count">{followerConn.ids.length.toLocaleString()}</strong>
-								</span>
-							</a>
-						{/if}
-						{#if showFavoriteBroadcastWidget}
-							<a
-								class="dashboard-card dashboard-card--link dashboard-card--row dashboard-card--pill"
-								href={resolve('channels/broadcasting')}
-							>
-								<Icon icon="signal" size={16} />
-								<span class="chip-label">
-									{m.home_dashboard_favorites_broadcasting()}
-									<strong class="chip-count">{favoriteBroadcastCount.toLocaleString()}</strong>
-								</span>
-							</a>
-						{/if}
-					</div>
-				</div>
-			{/if}
-
-			{#if showOnboarding}
-				{#if appState.show_onboarding_hint}
-					<section class="section onboarding-section dismissible">
-						<button
-							class="dismiss-btn"
-							onclick={() => (appState.show_onboarding_hint = false)}
-							aria-label={m.home_onboarding_close()}
+	{#if userChannel}
+		<section aria-label={m.home_your_channel()} data-own>
+			<a href={resolve('/[slug]', {slug: userChannel.slug})}>
+				<ChannelAvatar id={userChannel.image} alt={userChannel.name} />
+			</a>
+			<hgroup>
+				<h2><a href={resolve('/[slug]', {slug: userChannel.slug})}>{userChannel.name}</a></h2>
+				<p>
+					<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
+						>{m.home_dashboard_tracks()} {(userChannel.track_count ?? 0).toLocaleString()}</a
+					>
+					{#if followerConn.ids.length}
+						· <a href={resolve('/[slug]/followers', {slug: userChannel.slug})}
+							>{m.nav_followers()} {followerConn.ids.length.toLocaleString()}</a
 						>
-							<Icon icon="close" />
-						</button>
-						<ol class="todo-list">
-							<li>
-								<input type="checkbox" disabled checked={(userChannel.track_count ?? 0) > 0} />
-								<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
-									>{m.home_onboarding_add_track()}</a
-								>
-							</li>
-							<li>
-								<input type="checkbox" disabled checked={follows.followedIds.length > 0} />
-								<a href={resolve('channels/featured')}>{m.home_onboarding_follow_radio()}</a>
-							</li>
-							<li>
-								<input type="checkbox" disabled checked={!!userChannel.image} />
-								<a href={resolve('/[slug]/edit', {slug: userChannel.slug})}
-									>{m.home_onboarding_add_image()}</a
-								>
-							</li>
-						</ol>
-					</section>
-				{:else}
-					<div class="onboarding-toggle-row">
+					{/if}
+				</p>
+			</hgroup>
+			<menu>
+				{#if userChannel.track_count}
+					<li>
 						<button
-							class="btn onboarding-toggle"
-							onclick={() => (appState.show_onboarding_hint = true)}
-							title={m.home_onboarding_show()}
+							type="button"
+							class="btn"
+							aria-pressed={Boolean(ownDeck?.is_playing)}
+							onclick={() => toggleChannelPlay(userChannel)}
 						>
-							<Icon icon="circle-info" />
+							<Icon icon={ownDeck?.is_playing ? 'pause' : 'play-fill'} />
+							{ownDeck?.is_playing ? m.common_pause() : m.common_play()}
 						</button>
-					</div>
+					</li>
 				{/if}
+				<li><AddTrackDialog label={m.track_add_title()} /></li>
+				<li><BroadcastToggle channel={userChannel} /></li>
+			</menu>
+			{#if ownTags.length}
+				<ul>
+					{#each ownTags as { value, count } (value)}
+						<li>
+							<button
+								type="button"
+								class="btn chip"
+								onclick={() => playChannelTag(value)}
+								title={m.home_tag_play_title({value})}
+							>
+								#{value} <small>{count}</small>
+							</button>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</section>
 
-		<section class="section section--channels">
-			<ChannelsView
-				channels={homeSectionChannels}
-				display={appState.channels_display}
-				order={appState.channels_order}
-				direction={appState.channels_order_direction}
-				showToolbar={false}
-			/>
-		</section>
-	{:else if isSignedIn && authStatus.channelChecked}
-		<!-- Logged in but no channel -->
-		<section class="section dashboard-section">
-			<div class="dashboard-grid">
-				<a
-					class="dashboard-card dashboard-card--link dashboard-card--row"
-					href={resolve('/create-channel')}
+		{#if showOnboarding && appState.show_onboarding_hint}
+			<aside>
+				<button
+					class="btn ghost"
+					onclick={() => (appState.show_onboarding_hint = false)}
+					aria-label={m.home_onboarding_close()}
 				>
-					<Icon icon="add" size={16} />
-					<span>{m.home_create_channel()}</span>
-				</a>
-			</div>
-		</section>
-		{#if activeBroadcasts.length}
-			<section class="section">
-				<h2 class="section-title">
-					<a class="btn chip" href={resolve('channels/broadcasting')}>{m.home_broadcasting()}</a>
-				</h2>
-				<ol class="list">
-					{#each activeBroadcasts as broadcast (broadcast.channel_id)}
-						<li><ChannelCard channel={broadcast.channels} /></li>
-					{/each}
+					<Icon icon="close" />
+				</button>
+				<ol>
+					<li>
+						<input type="checkbox" disabled checked={!!userChannel.track_count} />
+						<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
+							>{m.home_onboarding_add_track()}</a
+						>
+					</li>
+					<li>
+						<input type="checkbox" disabled checked={follows.followedIds.length > 0} />
+						<a href={resolve('channels/featured')}>{m.home_onboarding_follow_radio()}</a>
+					</li>
+					<li>
+						<input type="checkbox" disabled checked={!!userChannel.image} />
+						<a href={resolve('/[slug]/edit', {slug: userChannel.slug})}
+							>{m.home_onboarding_add_image()}</a
+						>
+					</li>
 				</ol>
-			</section>
+			</aside>
 		{/if}
+	{/if}
 
-		<section class="section section--channels">
-			<ChannelsView
-				channels={homeSectionChannels}
-				display={appState.channels_display}
-				order={appState.channels_order}
-				direction={appState.channels_order_direction}
-				showToolbar={false}
-			/>
+	{#if liveChannels.length}
+		<section>
+			<header>
+				<h2>{m.home_broadcasting()}</h2>
+				<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
+			</header>
+			<ul>
+				{#each liveChannels as channel (channel.id)}
+					<li><ChannelMicroCard {channel} /></li>
+				{/each}
+			</ul>
 		</section>
-	{:else}
-		<!-- Not logged in -->
+	{/if}
+
+	{#if userChannel && followedChannels.length}
+		<section>
+			<header>
+				<h2>{m.home_following()}</h2>
+				<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
+			</header>
+			<ul>
+				{#each followedChannels as channel (channel.id)}
+					<li><ChannelMicroCard {channel} /></li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<section>
+		<header>
+			<h2>{followedSlugs ? m.home_latest_following() : m.home_latest()}</h2>
+			<a
+				href={followedSlugs ? resolve('/explore/tracks/network') : resolve('explore/tracks/recent')}
+				>{m.home_see_all()}</a
+			>
+		</header>
+		{#if latestTracks.length}
+			<Tracklist
+				tracks={latestTracks}
+				showSlug
+				playContext
+				playlistTitle={followedSlugs ? m.home_latest_following() : m.home_latest()}
+			/>
+		{:else if !latestQuery.isReady}
+			<p role="status">{m.common_loading()}</p>
+		{/if}
+	</section>
+
+	<section>
+		<header>
+			<h2>{m.home_featured()}</h2>
+			<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
+		</header>
+		{#if featuredChannels.length}
+			<ul class="grid">
+				{#each featuredChannels as channel (channel.id)}
+					<li><ChannelCard {channel} /></li>
+				{/each}
+			</ul>
+		{:else if !featuredLoaded}
+			<p role="status">{m.common_loading()}</p>
+		{/if}
+	</section>
+
+	{#if !isSignedIn}
+		{#if stats.channels || stats.tracks || appPresence.count}
+			<footer>
+				{#if stats.channels}<a href={resolve('channels/all')}
+						>{m.home_stats_channels({count: stats.channels.toLocaleString()})}</a
+					>{/if}
+				{#if stats.tracks}<a href={resolve('tracks/recent')}
+						>{m.home_stats_tracks({count: stats.tracks.toLocaleString()})}</a
+					>{/if}
+				{#if appPresence.count}<span>{m.home_stats_listeners({count: appPresence.count})}</span
+					>{/if}
+			</footer>
+		{/if}
 
 		<Dialog bind:showModal={appState.show_welcome_hint}>
 			{#snippet header()}
 				<h2>{m.welcome_title({appName})}</h2>
 			{/snippet}
-			<p class="tagline">{m.welcome_tagline_channel()}</p>
-			<p class="tagline">{m.welcome_tagline_metadata()}</p>
-			<ul class="feature-list">
+			<p>{m.welcome_tagline_channel()}</p>
+			<p>{m.welcome_tagline_metadata()}</p>
+			<ul>
 				<li>{m.welcome_feature_archive()}</li>
 				<li>{m.welcome_feature_decks()}</li>
 				<li>{m.welcome_feature_follow()}</li>
 				<li>{m.welcome_feature_open()}</li>
 			</ul>
-			<menu class="welcome-menu">
+			<menu>
 				<a
 					href={resolve('/auth/create-account') + '?redirect=' + resolve('/create-channel')}
 					class="btn primary">{m.header_start_your_radio()}</a
@@ -464,325 +384,170 @@
 				<a href={resolve('/about')} class="btn ghost">{m.nav_about()}</a>
 			</menu>
 		</Dialog>
-
-		<section class="section section--channels">
-			<ChannelsView
-				channels={homeSectionChannels}
-				display={appState.channels_display}
-				order={appState.channels_order}
-				direction={appState.channels_order_direction}
-				showToolbar={false}
-			/>
-		</section>
-
-		{#if featuredLoaded && (channelCount || trackCount || appPresence.count)}
-			<footer class="stats footer-stats">
-				{#if channelCount}<a href={resolve('channels/all')}
-						>{m.home_stats_channels({count: channelCount.toLocaleString()})}</a
-					>{/if}
-				{#if trackCount}<a href={resolve('tracks/recent')}
-						>{m.home_stats_tracks({count: trackCount.toLocaleString()})}</a
-					>{/if}
-				{#if appPresence.count}<span>{m.home_stats_listeners({count: appPresence.count})}</span
-					>{/if}
-			</footer>
-		{/if}
 	{/if}
-</div>
+</r4-home>
 
 <style>
-	.homepage {
+	r4-home {
 		display: flex;
 		flex-direction: column;
-		flex: 1;
-		min-height: 0;
+		gap: var(--space-3);
+		padding-bottom: var(--space-3);
 
-		/* grids manage their own horizontal spacing */
-		:global(.grid) {
-			margin-inline: 0rem;
+		:global(.page-header > nav) {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-1);
+			width: 100%;
 		}
 	}
 
-	.homepage.signed-in {
-		background: var(--color-interface);
+	section,
+	aside,
+	footer {
+		margin-inline: var(--space-2);
+		min-width: 0;
 	}
 
-	.homepage:not(.signed-in) {
-		padding: 0;
-	}
-
-	.create-channel-action {
-		margin-left: auto;
-	}
-
-	.section {
-		margin-bottom: 0;
-	}
-
-	.homepage > :global(.section) {
-		position: relative;
-		z-index: 6;
-		background: var(--color-interface);
-	}
-
-	.homepage.signed-in > :global(.section):not(.dashboard-section) {
-		position: relative;
-		z-index: 6;
-		background: var(--color-interface);
-	}
-
-	.section--channels {
+	section > header {
 		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-height: 40dvh;
-		margin-bottom: 0;
-		padding: var(--space-2) 0.5rem 0.5rem;
-		gap: 0.5rem;
-
-		/* ChannelsView's own root is `.fill-height` (flex:1; height:100%) — this
-		   section is what gives that height something real to fill. */
-		& > :global(.layout) {
-			flex: 1;
-			min-height: 0;
-		}
-	}
-
-	.home-top-row,
-	.home-tags-row {
-		width: 100%;
-	}
-
-	.home-top-row {
-		gap: 0.5rem;
-		align-items: center;
-	}
-
-	.dashboard-section {
-		display: flex;
-		flex-direction: column;
+		align-items: baseline;
+		justify-content: space-between;
 		gap: var(--space-2);
-		margin: var(--space-2);
+		margin-bottom: var(--space-1);
 
-		:global(.list) {
+		h2 {
 			margin: 0;
+			font-size: var(--font-5);
+		}
+
+		a {
+			font-size: var(--font-3);
+			color: var(--gray-10);
 		}
 	}
 
-	.dashboard-group {
+	/* Channel rows scroll sideways on narrow screens instead of growing tall */
+	section > ul:not(.grid),
+	[data-own] > ul {
 		display: flex;
-		flex-direction: column;
 		gap: var(--space-1);
-		border-radius: var(--border-radius);
-		background: var(--color-interface);
-	}
-
-	.dashboard-grid {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1);
-	}
-
-	.dashboard-grid--scroll {
-		flex-wrap: nowrap;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
-		scroll-snap-type: x proximity;
 
-		& > .dashboard-card {
+		> li {
 			flex-shrink: 0;
-			scroll-snap-align: start;
 		}
 	}
 
-	.dashboard-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		padding: 0.5rem;
+	section > .grid {
+		margin: 0;
+	}
+
+	[data-own] {
+		display: grid;
+		grid-template-columns: 3.5rem 1fr auto;
+		grid-template-areas:
+			'avatar title actions'
+			'tags tags tags';
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-3);
 		border-radius: var(--border-radius);
 		background: light-dark(var(--gray-1), var(--gray-2));
-		min-width: 0;
-		min-height: 2rem;
+
+		> a {
+			grid-area: avatar;
+		}
+
+		hgroup {
+			grid-area: title;
+			min-width: 0;
+			margin: 0;
+
+			h2 {
+				margin: 0;
+				a {
+					text-decoration: none;
+				}
+			}
+
+			p {
+				margin: 0;
+				font-size: var(--font-3);
+				color: var(--gray-10);
+				a {
+					color: inherit;
+				}
+			}
+		}
+
+		> menu {
+			grid-area: actions;
+			display: flex;
+			gap: var(--space-1);
+			margin: 0;
+			padding: 0;
+		}
+
+		> ul {
+			grid-area: tags;
+		}
+
+		@media (max-width: 640px) {
+			grid-template-columns: 3.5rem 1fr;
+			grid-template-areas:
+				'avatar title'
+				'actions actions'
+				'tags tags';
+		}
 	}
 
-	.dashboard-card--row {
-		flex-direction: row;
-		align-items: center;
-		overflow: hidden;
-	}
+	aside {
+		position: relative;
+		padding: var(--space-3);
+		border-radius: var(--border-radius);
+		background: var(--gray-2);
 
-	/* Same chrome as .btn.chip elsewhere (channel tabs, filters) — a pill is a pill. */
-	.dashboard-card--pill {
-		padding: 0 var(--space-2);
-		border-radius: calc(var(--border-radius) * 999);
-		gap: var(--space-1);
-		min-height: 2.25rem;
-		background: var(--button-bg);
-		border: 1px solid var(--color-control-border);
+		> button {
+			position: absolute;
+			top: var(--space-1);
+			right: var(--space-1);
+		}
 
-		@media (hover: hover) and (pointer: fine) {
-			&:hover {
-				background: var(--gray-4);
-				border-color: var(--color-control-border-hover);
+		ol {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-1);
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+
+		li:has(input:checked) {
+			color: var(--gray-8);
+			text-decoration: line-through;
+			a {
+				color: inherit;
 			}
 		}
 	}
 
-	.dashboard-card--link {
-		text-decoration: none;
-		transition: background var(--duration-1);
-
-		&:focus-visible {
-			background: var(--gray-4);
-			outline: none;
-		}
-
-		@media (hover: hover) and (pointer: fine) {
-			&:hover {
-				background: var(--gray-4);
-				outline: none;
-			}
-		}
-	}
-
-	.dashboard-card--row > a.dashboard-label--tag {
-		flex: 0 0 auto;
-		max-width: 16ch;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.dashboard-label--tag {
-		text-decoration: none;
-		display: inline-flex;
-		align-items: baseline;
-		gap: var(--space-1);
-		min-width: 0;
-		flex-shrink: 1;
-		@media (hover: hover) and (pointer: fine) {
-			&:hover {
-				text-decoration: underline;
-			}
-		}
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.dashboard-card:has(.dashboard-label--tag:hover) {
-			background: var(--gray-3);
-		}
-	}
-
-	.tag-pill-action {
-		flex: 0 0 auto;
-		min-width: 1.5rem;
-		min-height: 1.5rem;
-		padding: 0;
-	}
-
-	.section-title {
-		font-size: var(--font-7);
-		font-weight: 600;
-		margin-bottom: 0.5rem;
-		color: light-dark(var(--gray-11), var(--gray-9));
-	}
-
-	.stats {
+	footer {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 1rem;
 		justify-content: center;
-		margin: 0.5rem auto;
-		max-width: 56rem;
+		gap: var(--space-3);
 		font-size: var(--font-3);
-		color: light-dark(var(--gray-10), var(--gray-8));
+		color: var(--gray-10);
 
 		a {
 			color: inherit;
-			text-decoration: none;
-			@media (hover: hover) and (pointer: fine) {
-				&:hover {
-					text-decoration: underline;
-				}
-			}
-		}
-	}
-
-	.homepage:not(.signed-in) .stats {
-		max-width: none;
-		margin-inline: 0;
-		padding-inline: 0.5rem;
-	}
-
-	.dismissible {
-		position: relative;
-	}
-
-	.dismiss-btn {
-		position: absolute;
-		top: 0.5rem;
-		right: 0.5rem;
-	}
-
-	.tagline {
-		font-size: var(--font-6);
-	}
-
-	.feature-list {
-		margin-block: 1rem;
-		font-size: var(--font-5);
-		padding-left: 1.25rem;
-
-		li {
-			margin-block: var(--space-1);
-		}
-	}
-
-	.welcome-menu {
-		margin-block: 1rem 0;
-		gap: 0.5rem;
-		justify-content: center;
-	}
-
-	.onboarding-toggle-row {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	.onboarding-section {
-		max-width: 56rem;
-		margin-inline: auto;
-		padding: 1.25rem;
-		border-radius: var(--border-radius);
-		background: light-dark(var(--gray-2), var(--gray-2));
-	}
-
-	.onboarding-section {
-		.todo-list {
-			list-style: none;
-			padding: 0;
-			display: flex;
-			flex-direction: column;
-			gap: 0.5rem;
-			font-size: var(--font-5);
-
-			li {
-				display: flex;
-				align-items: center;
-				gap: 0.5rem;
-				color: light-dark(var(--gray-11), var(--gray-9));
-
-				&:has(input:checked) {
-					color: light-dark(var(--gray-8), var(--gray-7));
-					text-decoration: line-through;
-
-					a {
-						color: inherit;
-					}
-				}
-			}
 		}
 	}
 </style>

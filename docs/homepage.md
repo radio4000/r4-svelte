@@ -18,29 +18,15 @@
 
 ## Homepage (`/`)
 
-The homepage adapts to who is logged in and what they follow.
+The homepage is one column of sections, top to bottom:
 
-**Not logged in:**
+- **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your top tags (the description's #tags first); a tag plays your tracks with it. A dismissible checklist follows until the channel has a track, a follow and an image.
+- **Live now**: channels broadcasting, the ones you follow first.
+- **Channels you follow**, minus the live ones.
+- **Latest tracks**: from the channels you follow, else from everyone.
+- **Featured channels**: a daily pick from the quality pool (12, or 20 for visitors).
 
-- Featured channels in a taller grid section
-- Link to `/channels/featured`
-- Welcome hint with sign in / learn more
-- App stats shown as a footer-style summary below featured channels
-
-**Logged in, no channel yet:**
-
-- CTA to create a channel
-- 3 featured channels
-- Link to `/channels/featured`
-
-**Logged in with a channel:**
-
-- Dashboard widgets for their channel, tracks, favorites, live radios, audience, broadcast status, and auto-radio status
-- If their channel is still incomplete (no tracks, no follows, or no image), show a dismissible onboarding checklist inside the dashboard until all steps are done
-- Their own channel card in list display
-- Favorite channels currently broadcasting (list)
-- Sticky browse header can show quick controls for your channel: play/pause, live badge while broadcasting, auto-radio state
-- Homepage audience widget uses realtime `channelPresence` and shows both total listeners and live broadcast listeners for the user's channel
+Visitors also get popular tags in the header, network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
 
 ### Feed
 
