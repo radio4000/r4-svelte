@@ -12,6 +12,20 @@ Find what exists before adding anything: `ast-grep outline <paths>` lists symbol
 
 Anchors in `src/lib/`: `app-state.svelte.ts` (global state, persisted), `api.ts` (deck/player/UI orchestration), `collections/` (data, on top of `@radio4000/sdk`), `types.ts`.
 
+## See a page
+
+Local when the task is about code in this checkout (a change, a branch, a PR); production (`https://radio4000.com`) when it is just seeing what users see.
+
+```
+bun run dev --port 5199 >/tmp/r4-dev.log 2>&1 &   # local only; skip if http://localhost:5199 answers
+B="agent-browser --session r4"
+$B set viewport 390 844                            # mobile; leave out for desktop
+$B open <origin>/<route> && $B wait 3000
+$B screenshot /tmp/<name>.png                      # then view the PNG, once this has returned
+```
+
+Routes are the folders in `src/routes`; `[slug]` is a channel, so `/oskar/tracks`. A page that lands on `/auth` needs a signed-in user: AGENTS.local.md (untracked) has the robot login. When done, `$B close` and kill the dev server you started by its pid.
+
 ## Key docs
 
 - [universe](docs/universe.md) - domain model: channels, tracks, views, decks, broadcast, auto-radio
