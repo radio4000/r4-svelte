@@ -10,20 +10,33 @@ function parsePresence(rawState) {
 	return {count: Object.values(rawState).flat().length}
 }
 
-/** @param {Record<string, unknown[]>} rawState */
-function parseChannelPresence(rawState) {
-	const entries = /** @type {any[]} */ (Object.values(rawState).flat())
+/** @typedef {{mode: 'broadcast' | 'auto-radio' | 'host', uri: string}} PresenceRole */
+
+/**
+ * Count a channel's presence per tab. Each presence key is one tab; a tab can hold several
+ * roles at once (one deck listening, another on auto-radio) and counts once per role kind.
+ * `byUri` indexes auto-radio views only. Entries without `roles` come from older clients
+ * that sent a single `mode`/`uri`.
+ * @param {Record<string, any[]>} rawState
+ */
+export function parseChannelPresence(rawState) {
+	let broadcast = 0
+	let autoRadio = 0
 	/** @type {Record<string, number>} */
 	const byUri = {}
-	for (const e of entries) {
-		if (e.uri) byUri[e.uri] = (byUri[e.uri] ?? 0) + 1
+	const tabs = Object.values(rawState)
+	for (const metas of tabs) {
+		/** @type {PresenceRole[]} */
+		const roles = metas.flatMap((e) => e.roles ?? (e.mode ? [{mode: e.mode, uri: e.uri}] : []))
+		if (roles.some((r) => r.mode === 'broadcast')) broadcast++
+		const autoUris = roles
+			.filter((r) => r.mode === 'auto-radio')
+			.map((r) => r.uri)
+			.filter((uri, k, all) => all.indexOf(uri) === k)
+		if (autoUris.length) autoRadio++
+		for (const uri of autoUris) if (uri) byUri[uri] = (byUri[uri] ?? 0) + 1
 	}
-	return {
-		total: entries.length,
-		broadcast: entries.filter((e) => e.mode === 'broadcast').length,
-		autoRadio: entries.filter((e) => e.mode === 'auto-radio').length,
-		byUri
-	}
+	return {total: tabs.length, broadcast, autoRadio, byUri}
 }
 
 // ─── Reactive state (read in templates) ──────────────────────────────────────
@@ -36,7 +49,9 @@ export const channelPresence = $state({})
 
 // ─── Internal channel map (not reactive — never read in templates) ────────────
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
-const channelMap = new Map() // slug → { ch, refCount, watchCount }
+const channelMap = new Map() // slug → ChannelEntry
+
+/** @typedef {{ch: any, watchCount: number, roles: Map<symbol, PresenceRole>, joinedAt: string}} ChannelEntry */
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -67,8 +82,8 @@ function updateChannelPresence(slug, ch) {
 function _ensureChannel(slug) {
 	if (channelMap.has(slug)) return channelMap.get(slug)
 	initChannelPresence(slug)
-	/** @type {{ch: any, refCount: number, watchCount: number, payload: Record<string, string> | null}} */
-	const entry = {ch: null, refCount: 0, watchCount: 0, payload: null}
+	/** @type {ChannelEntry} */
+	const entry = {ch: null, watchCount: 0, roles: new Map(), joinedAt: ''}
 	const ch = sdk.supabase
 		.channel(`presence:channel:${slug}`)
 		.on('presence', {event: 'sync'}, () => updateChannelPresence(slug, ch))
@@ -76,7 +91,7 @@ function _ensureChannel(slug) {
 		.on('presence', {event: 'leave'}, () => updateChannelPresence(slug, ch))
 		// A reconnect (a backgrounded tab drops its socket) rejoins without our presence.
 		.subscribe((/** @type {string} */ status) => {
-			if (status === 'SUBSCRIBED' && entry.payload) ch.track(entry.payload).catch(() => {})
+			if (status === 'SUBSCRIBED' && entry.roles.size) _publish(entry)
 		})
 	entry.ch = ch
 	channelMap.set(slug, entry)
@@ -87,7 +102,7 @@ function _ensureChannel(slug) {
 function _maybeCleanup(slug) {
 	const entry = channelMap.get(slug)
 	if (!entry) return
-	if (entry.refCount === 0 && entry.watchCount === 0) {
+	if (entry.roles.size === 0 && entry.watchCount === 0) {
 		entry.ch.unsubscribe()
 		channelMap.delete(slug)
 		resetChannelPresence(slug)
@@ -132,62 +147,63 @@ export async function untrackAppPresence() {
 
 // ─── Channel presence ─────────────────────────────────────────────────────────
 
+/** Send this tab's current roles on a channel, or leave it when none are left.
+ *  @param {ChannelEntry} entry */
+function _publish(entry) {
+	/** @type {PresenceRole[]} */
+	const roles = []
+	for (const r of entry.roles.values()) {
+		if (!roles.some((x) => x.mode === r.mode && x.uri === r.uri)) roles.push(r)
+	}
+	if (!roles.length) return entry.ch.untrack().catch(() => {})
+	// mode/uri of the first role keep older clients counting while both are live.
+	const payload = {joined_at: entry.joinedAt, roles, ...roles[0]}
+	return entry.ch.track(payload).catch(() => {})
+}
+
 /**
- * Internal: track self on presence:channel:<slug>.
- * Refcounted — multiple callers share one connection.
+ * Internal: add one role for this tab on presence:channel:<slug>. Roles from several decks
+ * share one connection; each call returns the cleanup that removes just its own role.
  * @param {string} slug
- * @param {'broadcast' | 'auto-radio' | 'host'} mode
+ * @param {PresenceRole['mode']} mode
  * @param {string} uri
+ * @returns {() => Promise<void>}
  */
 function _trackChannelPresence(slug, mode, uri) {
 	const entry = _ensureChannel(slug)
-	entry.refCount++
-	entry.payload = {joined_at: new Date().toISOString(), mode, uri}
-	entry.ch.track(entry.payload).catch(() => {})
-}
-
-/** @param {string} slug */
-async function _untrackChannelPresence(slug) {
-	const entry = channelMap.get(slug)
-	if (!entry || entry.refCount === 0) return
-	entry.refCount--
-	if (entry.refCount === 0) {
-		entry.payload = null
-		await entry.ch.untrack()
+	const id = Symbol(mode)
+	if (!entry.roles.size) entry.joinedAt = new Date().toISOString()
+	entry.roles.set(id, {mode, uri})
+	void _publish(entry)
+	return async () => {
+		if (!entry.roles.delete(id)) return
+		await _publish(entry)
+		if (channelMap.get(slug) === entry) _maybeCleanup(slug)
 	}
-	_maybeCleanup(slug)
 }
 
 // ─── Participants (track self) ────────────────────────────────────────────────
 
-/** @param {string} slug */
+/** A deck listening to the channel's broadcast. Returns its cleanup.
+ *  @param {string} slug */
 export function trackBroadcastPresence(slug) {
-	_trackChannelPresence(slug, 'broadcast', `@${slug}`)
+	return _trackChannelPresence(slug, 'broadcast', `@${slug}`)
 }
 
 /** The broadcaster's own tab: present on the channel, not one of its listeners.
  *  @param {string} slug */
 export function trackHostPresence(slug) {
-	_trackChannelPresence(slug, 'host', `@${slug}`)
+	return _trackChannelPresence(slug, 'host', `@${slug}`)
 }
 
 /**
+ * A deck on the channel's auto-radio, for this view. Returns its cleanup.
  * @param {string} slug
  * @param {import('#lib/views.js').View} [view]
  */
 export function trackAutoRadioPresence(slug, view) {
 	const uri = viewLabel(view ?? {sources: [{channels: [slug]}]}) || `@${slug}`
-	_trackChannelPresence(slug, 'auto-radio', uri)
-}
-
-/** @param {string} slug */
-export async function untrackBroadcastPresence(slug) {
-	await _untrackChannelPresence(slug)
-}
-
-/** @param {string} slug */
-export async function untrackAutoRadioPresence(slug) {
-	await _untrackChannelPresence(slug)
+	return _trackChannelPresence(slug, 'auto-radio', uri)
 }
 
 // ─── Observer (channel page — no .track()) ───────────────────────────────────

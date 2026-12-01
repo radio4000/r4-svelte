@@ -1,24 +1,44 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {playbackState, weeklyShuffle, type AutoTrack} from './auto-radio'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {scheduleAt, weeklyShuffle, type AutoTrack} from './auto-radio'
 import type {Deck, Track} from '#lib/types.js'
 
 const decks: Record<number, Partial<Deck>> = {}
 const tracks = new Map<string, Track>()
+/** The deck's media element: src follows the selected track, ready once `duration` is set. */
+const media = {
+	src: '',
+	duration: Number.NaN,
+	currentTime: 0,
+	getAttribute: () => media.src
+}
 const playTrack = vi.fn(async (deckId: number, id: string) => {
 	decks[deckId].playlist_track = id
+	media.src = tracks.get(id)?.url ?? ''
+	media.duration = Number.NaN
+	media.currentTime = 0
+})
+/** Each seek with the track the deck had selected when it landed. */
+const seeks: {track?: string; seconds: number}[] = []
+const seekTo = vi.fn((deckId: number, seconds: number) => {
+	seeks.push({track: decks[deckId].playlist_track, seconds})
 })
 
 vi.mock('#lib/app-state.svelte.js', () => ({appState: {decks}}))
-vi.mock('#lib/decks.js', () => ({getDeck: (id: number) => decks[id], clearAutoRadio: vi.fn()}))
+vi.mock('#lib/decks.js', () => ({
+	getDeck: (id: number) => decks[id],
+	clearAutoRadio: (deck: Partial<Deck>) => {
+		deck.auto_radio = false
+	}
+}))
 vi.mock('#lib/collections/tracks.js', () => ({
 	tracksCollection: {get: (id: string) => tracks.get(id)}
 }))
 vi.mock('#lib/player/playback.js', () => ({
 	playTrack,
-	getMediaPlayer: () => ({duration: 200, currentTime: 0}),
+	seekTo,
+	getMediaPlayer: () => media,
 	loadDeckView: vi.fn(),
 	playChannel: vi.fn(),
-	seekTo: vi.fn(),
 	setPlaylist: vi.fn(),
 	togglePlayPause: vi.fn()
 }))
@@ -33,69 +53,185 @@ vi.mock('#lib/deck.js', () => ({
 	pickAutoResyncDeck: vi.fn()
 }))
 
-const {advanceAutoRadio} = await import('./auto-radio-actions')
+const {advanceAutoRadio, leaveAutoRadio, trackEnded} = await import('./auto-radio-actions')
 
 const ROTATION_START = 1_700_000_000
-const NOW = new Date('2024-01-08T12:00:00Z').getTime()
+// A Saturday, 23:30 UTC: the weekly shuffle rotates in half an hour.
+const NOW = new Date('2024-01-13T23:30:00Z').getTime()
 
-function schedule(nowMs: number) {
-	const list = [...tracks.values()] as AutoTrack[]
-	const {tracks: shuffled, totalDuration} = weeklyShuffle(list, ROTATION_START, nowMs)
-	const snap = playbackState(shuffled, totalDuration, ROTATION_START, nowMs)
-	if (!snap) throw new Error('empty schedule')
-	return {shuffled, snap}
+const autoTracks = () => [...tracks.values()] as AutoTrack[]
+const clock = (nowMs = Date.now()) => {
+	const s = scheduleAt(autoTracks(), ROTATION_START, nowMs)
+	if (!s) throw new Error('empty schedule')
+	return s
+}
+const ready = () => {
+	media.duration = 300
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance']})
+	playTrack.mockClear()
+	seekTo.mockClear()
+	seeks.length = 0
+	tracks.clear()
+	for (let i = 0; i < 6; i++) {
+		tracks.set(`t${i}`, {
+			id: `t${i}`,
+			url: `https://example.com/${i}`,
+			duration: 180 + i * 7,
+			created_at: ''
+		} as Track)
+	}
+	decks[1] = {
+		id: 1,
+		auto_radio: true,
+		auto_radio_rotation_start: ROTATION_START,
+		playlist_tracks: clock().tracks.map((t) => t.id)
+	}
+})
+afterEach(() => vi.useRealTimers())
+
+/** A track two slots behind the clock. */
+function laggingTrack() {
+	const {tracks: order, snap} = clock()
+	return order[(snap.trackIndex - 2 + order.length) % order.length].id
 }
 
 describe('advanceAutoRadio', () => {
-	beforeEach(() => {
-		vi.useFakeTimers({now: NOW, toFake: ['Date']})
-		playTrack.mockClear()
-		tracks.clear()
-		for (let i = 0; i < 6; i++) {
-			tracks.set(`t${i}`, {
-				id: `t${i}`,
-				url: `https://example.com/${i}`,
-				duration: 180 + i * 7,
-				created_at: ''
-			} as Track)
-		}
-		const {shuffled} = schedule(NOW)
-		decks[1] = {
-			id: 1,
-			auto_radio: true,
-			auto_radio_rotation_start: ROTATION_START,
-			playlist_tracks: shuffled.map((t) => t.id)
-		}
-	})
+	it('plays the scheduled track at the clock offset when the deck fell behind', async () => {
+		decks[1].playlist_track = laggingTrack()
+		const {snap} = clock()
+		const done = advanceAutoRadio(1)
+		await vi.advanceTimersByTimeAsync(1000)
+		ready()
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(await done).toBe(true)
 
-	it('plays the scheduled track when the deck fell behind, not the next in the queue', async () => {
-		// The deck lagged a whole track behind: its track just ended, the clock is a slot further.
-		const {shuffled, snap} = schedule(NOW)
-		const i = shuffled.findIndex((t) => t.id === snap.currentTrack.id)
-		const lagging = shuffled[(i - 2 + shuffled.length) % shuffled.length]
-		decks[1].playlist_track = lagging.id
-
-		expect(await advanceAutoRadio(1)).toBe(true)
 		expect(playTrack).toHaveBeenCalledWith(1, snap.currentTrack.id, 'track_completed', 'auto_next')
-		expect(decks[1].playlist_track).toBe(snap.currentTrack.id)
+		expect(seeks).toHaveLength(2)
+		for (const s of seeks) {
+			expect(s.track).toBe(snap.currentTrack.id)
+			// Seeks land at the clock's offset when they happen (1-2s after the end).
+			expect(s.seconds).toBeGreaterThan(snap.offsetSeconds + 0.9)
+			expect(s.seconds).toBeLessThan(snap.offsetSeconds + 2.5)
+		}
 	})
 
-	it('leaves the queue to advance when the track ended before its slot did', async () => {
-		const {snap} = schedule(NOW)
+	it('plays the next slot instead of seeking the old track when the clock moves on during the load', async () => {
+		// The clock's track has 1s left when the deck catches up.
+		const first = clock()
+		vi.setSystemTime(NOW + (first.snap.secondsUntilNextTrack - 1) * 1000)
+		const {snap} = clock()
+		decks[1].playlist_track = laggingTrack()
+
+		const done = advanceAutoRadio(1)
+		await vi.advanceTimersByTimeAsync(3000) // still loading as the slot ends
+		ready()
+		await vi.advanceTimersByTimeAsync(2000)
+		await done
+
+		expect(playTrack).toHaveBeenCalledWith(1, snap.currentTrack.id, 'track_completed', 'auto_next')
+		expect(playTrack).toHaveBeenLastCalledWith(1, snap.nextTrack.id, null, 'auto_next')
+		expect(seeks.length).toBeGreaterThan(0)
+		// No seek ever lands on the old track (that would replay its start).
+		for (const s of seeks) {
+			expect(s.track).toBe(snap.nextTrack.id)
+			expect(s.seconds).toBeLessThan(5)
+		}
+	})
+
+	it('stops seeking once the listener leaves auto-radio', async () => {
+		decks[1].playlist_track = laggingTrack()
+		const done = advanceAutoRadio(1)
+		ready()
+		await vi.advanceTimersByTimeAsync(200) // first seek lands
+		expect(seeks).toHaveLength(1)
+		leaveAutoRadio(1)
+		await vi.advanceTimersByTimeAsync(1000)
+		await done
+		expect(seeks).toHaveLength(1)
+	})
+
+	it('stops seeking once the listener picks another track', async () => {
+		decks[1].playlist_track = laggingTrack()
+		const done = advanceAutoRadio(1)
+		ready()
+		await vi.advanceTimersByTimeAsync(200)
+		decks[1].playlist_track = 'picked-by-hand'
+		await vi.advanceTimersByTimeAsync(1000)
+		await done
+		expect(seeks).toHaveLength(1)
+	})
+
+	it('goes on to the schedule’s next track when a track ends before its slot does', async () => {
+		const {snap} = clock()
 		decks[1].playlist_track = snap.currentTrack.id
-		expect(await advanceAutoRadio(1)).toBe(false)
-		expect(playTrack).not.toHaveBeenCalled()
+		expect(await advanceAutoRadio(1)).toBe(true)
+		expect(playTrack).toHaveBeenCalledWith(1, snap.nextTrack.id, 'track_completed', 'auto_next')
+		expect(seekTo).not.toHaveBeenCalled()
+	})
+
+	it('follows the new week’s order after the Sunday rollover, not the queue’s', async () => {
+		// The queue holds Saturday's order; it's now Sunday.
+		vi.setSystemTime(NOW + 60 * 60 * 1000)
+		const sunday = clock()
+		const saturday = weeklyShuffle(autoTracks(), ROTATION_START, NOW)
+		expect(sunday.tracks.map((t) => t.id)).not.toEqual(saturday.tracks.map((t) => t.id))
+		decks[1].playlist_track = sunday.snap.currentTrack.id
+		await advanceAutoRadio(1)
+		expect(playTrack).toHaveBeenCalledWith(
+			1,
+			sunday.snap.nextTrack.id,
+			'track_completed',
+			'auto_next'
+		)
 	})
 
 	it('leaves the queue alone when some tracks are not loaded', async () => {
-		const {shuffled} = schedule(NOW)
-		decks[1].playlist_track = shuffled[0].id
-		tracks.delete(shuffled[3].id)
+		decks[1].playlist_track = laggingTrack()
+		tracks.delete(clock().tracks[3].id)
 		expect(await advanceAutoRadio(1)).toBe(false)
 	})
 
 	it('does nothing for a deck that is not on auto-radio', async () => {
 		decks[1].auto_radio = false
 		expect(await advanceAutoRadio(1)).toBe(false)
+	})
+})
+
+describe('trackEnded', () => {
+	it('follows the clock on an auto-radio deck', async () => {
+		decks[1].playlist_track = laggingTrack()
+		const next = vi.fn()
+		const done = trackEnded(1, next)
+		ready()
+		await vi.advanceTimersByTimeAsync(1000)
+		await done
+		expect(next).not.toHaveBeenCalled()
+		expect(playTrack).toHaveBeenCalledWith(
+			1,
+			clock().snap.currentTrack.id,
+			'track_completed',
+			'auto_next'
+		)
+	})
+
+	it('moves the queue on for a normal deck, or when auto-radio has no clock', async () => {
+		const next = vi.fn()
+		decks[1].auto_radio = false
+		await trackEnded(1, next)
+		decks[1].auto_radio = true
+		decks[1].playlist_tracks = [...(decks[1].playlist_tracks ?? []), 'not-loaded']
+		await trackEnded(1, next)
+		expect(next).toHaveBeenCalledTimes(2)
+	})
+
+	it('does nothing for a broadcast listener', async () => {
+		const next = vi.fn()
+		decks[1].listening_to_channel_id = 'chan'
+		await trackEnded(1, next)
+		expect(next).not.toHaveBeenCalled()
+		expect(playTrack).not.toHaveBeenCalled()
 	})
 })

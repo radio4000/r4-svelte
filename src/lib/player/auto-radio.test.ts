@@ -5,6 +5,7 @@ import {
 	weeklyShuffle,
 	playbackState,
 	hashString,
+	scheduleAt,
 	epochFromTracks,
 	type AutoTrack
 } from './auto-radio'
@@ -311,5 +312,32 @@ describe('hashString', () => {
 
 	it('returns a number', () => {
 		expect(typeof hashString('test')).toBe('number')
+	})
+})
+
+describe('scheduleAt', () => {
+	const tracks = makeTracks(8)
+
+	it('matches weeklyShuffle + playbackState at one clock reading', () => {
+		const s = scheduleAt(tracks, ROTATION_START, WEEK_A_MS)
+		const {tracks: order, totalDuration} = weeklyShuffle(tracks, ROTATION_START, WEEK_A_MS)
+		expect(s?.tracks).toEqual(order)
+		expect(s?.snap).toEqual(playbackState(order, totalDuration, ROTATION_START, WEEK_A_MS))
+	})
+
+	it('switches to the new order across the Sunday rollover for the same track list', () => {
+		const sunday = new Date('2024-01-14T00:00:00Z').getTime()
+		const before = scheduleAt(tracks, ROTATION_START, sunday - 1000)
+		const after = scheduleAt(tracks, ROTATION_START, sunday + 1000)
+		expect(before?.tracks).toEqual(weeklyShuffle(tracks, ROTATION_START, sunday - 1000).tracks)
+		expect(after?.tracks).toEqual(weeklyShuffle(tracks, ROTATION_START, sunday + 1000).tracks)
+		expect(after?.tracks).not.toEqual(before?.tracks)
+	})
+
+	it('shuffles per view seed', () => {
+		const a = scheduleAt(tracks, ROTATION_START, WEEK_A_MS, 'a')
+		const b = scheduleAt(tracks, ROTATION_START, WEEK_A_MS, 'b')
+		expect(a?.tracks).toEqual(weeklyShuffle(tracks, ROTATION_START, WEEK_A_MS, 'a').tracks)
+		expect(b?.tracks).toEqual(weeklyShuffle(tracks, ROTATION_START, WEEK_A_MS, 'b').tracks)
 	})
 })

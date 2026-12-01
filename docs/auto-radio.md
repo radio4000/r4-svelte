@@ -43,11 +43,13 @@ The infinity button appears on:
 
 Drift is computed continuously in `player.svelte` while playing:
 
-- Auto-radio drift: compare current playback (`deck.playlist_track` + `currentTime`) to the expected schedule snapshot from `playbackState(...)`.
+- Auto-radio drift: compare current playback (`deck.playlist_track` + `currentTime`) to `scheduleAt(...)`, this week's order and position from one clock reading. Joining, ending a track and drift all read the schedule from it, never from the queue order, which is last week's after the Sunday rollover.
 - Broadcast drift: compare current playback to `calculateSeekTime(...)` from `broadcast-utils.js`.
 - Both use a `2s` tolerance.
 
-When a track ends, `advanceAutoRadio` plays what the clock has on now, at its offset, instead of the next track in the queue. Each switch takes a second or two the schedule doesn't count, so following the queue fell further behind per track. If the track ended before its slot did, the queue advances as usual.
+When a track ends, `advanceAutoRadio` plays what the clock has on now, at its offset, instead of the next track in the queue. Each switch takes a second or two the schedule doesn't count, so following the queue fell further behind per track. If the track ended before its slot did, it plays the schedule's next track from the top.
+
+Seeking waits for the new track's media, and stops if the deck leaves auto-radio or another track is picked. If the slot ends while the track loads, it plays the next slot's track rather than seek the old one.
 
 Drift is detected only by this comparison — range seek and other UI controls do not set `auto_radio_drifted` directly.
 
@@ -66,9 +68,9 @@ Auto-radio uses these `Deck` fields:
 
 ## Files
 
-- `player/auto-radio.ts` — pure functions: `weeklyShuffle`, `playbackState`, `toAutoTracks`, `epochFromTracks`, `hashString`, `AutoRadio` class
+- `player/auto-radio.ts` — pure functions: `scheduleAt`, `weeklyShuffle`, `playbackState`, `toAutoTracks`, `epochFromTracks`, `hashString`, `AutoRadio` class
 - `player/auto-radio.test.ts` — determinism, viewSeed, epochFromTracks, hashString tests
-- `player/auto-radio-actions.ts` — `joinAutoRadio`, `advanceAutoRadio`, `resyncAutoRadio`, `leaveAutoRadio`, `rejoinAutoRadio`
+- `player/auto-radio-actions.ts` — `joinAutoRadio`, `advanceAutoRadio`, `trackEnded`, `resyncAutoRadio`, `leaveAutoRadio`, `rejoinAutoRadio`
 - `components/auto-radio-button.svelte` — shared infinity auto button UI across headers/pages/search
 - `components/player.svelte` — computed drift detection
 - `broadcast-utils.js` — `calculateSeekTime` (speed-aware expected position for listeners)
