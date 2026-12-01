@@ -43,6 +43,24 @@ export function applyStart(
 	return !deck.cued
 }
 
+/** How long a deck may stay marked playing without sound. */
+export const SILENT_PLAYING_MS = 8000
+
+/** Marked playing but silent this long means not playing. One rule for every start that
+ *  makes no sound, wherever it fails: player script blocked, channel load rejected, no
+ *  media element, queue ran out. Arm while the deck is marked playing and silent; the
+ *  returned function disarms it once sound arrives. Sound arriving later marks it again. */
+export function clearIfStaysSilent(
+	deck: Pick<Deck, 'is_playing'>,
+	isSounding: () => boolean,
+	ms = SILENT_PLAYING_MS
+): () => void {
+	const timer = setTimeout(() => {
+		if (deck.is_playing && !isSounding()) deck.is_playing = false
+	}, ms)
+	return () => clearTimeout(timer)
+}
+
 /** Why the next track starts, given why this one ended. Pressing Next stays explicit,
  *  also when it wraps to the start of the queue. */
 export function nextStartReason(endReason: PlayEndReason): PlayStartReason {

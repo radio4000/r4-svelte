@@ -24,7 +24,7 @@ Four booleans on the `Deck` type. `compact`/`expanded` are mutually exclusive. T
 
 Deck ID 1 (the default) is hidden until it has queued tracks or an active track. Additional decks are always visible once created.
 
-"New deck" (`playChannelInNewDeck`, `playTrackInNewDeck`) comes `cued` when any deck has `is_playing`, unless `appState.new_deck_plays_alongside`. A cued deck loads its track and doesn't start. Automatic starts (next after a track ends, error skip, broadcast sync) leave it silent. Play, Next, Previous, picking a track or seeking clears the cue, and so does the media starting by any other route. An explicit start sets `is_playing` before the track loads, so a deck still loading counts as playing. Rules and tests in `player/cue.ts`.
+"New deck" (`playChannelInNewDeck`, `playTrackInNewDeck`) comes `cued` when any deck has `is_playing`, unless `appState.new_deck_plays_alongside`. A cued deck loads its track and doesn't start. Automatic starts (next after a track ends, error skip, broadcast sync) leave it silent. Play, Next, Previous, picking a track or seeking clears the cue, and so does the media starting by any other route. An explicit start sets `is_playing` before the track loads, so a deck still loading counts as playing. A deck marked playing that stays silent for 8 seconds is unmarked, however its start failed; sound arriving later marks it again. Rules and tests in `player/cue.ts`.
 
 ## Mobile layout behavior
 

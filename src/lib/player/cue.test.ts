@@ -1,5 +1,11 @@
-import {describe, expect, it} from 'vitest'
-import {applyStart, newDeckCues, nextStartReason} from './cue'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {
+	applyStart,
+	clearIfStaysSilent,
+	newDeckCues,
+	nextStartReason,
+	SILENT_PLAYING_MS
+} from './cue'
 import type {PlayStartReason} from '#lib/types.js'
 
 const deck = (is_playing = false, cued?: boolean) => ({is_playing, cued})
@@ -91,5 +97,38 @@ describe('next', () => {
 	it('is automatic after a track ends, and an error skip after an error', () => {
 		expect(nextStartReason('track_completed')).toBe('auto_next')
 		expect(nextStartReason('youtube_error')).toBe('track_error')
+	})
+})
+
+describe('a start that makes no sound', () => {
+	beforeEach(() => vi.useFakeTimers())
+	afterEach(() => vi.useRealTimers())
+
+	it('clears the mark, so the next New deck starts', () => {
+		const d = deck()
+		applyStart(d, 'play_channel')
+		clearIfStaysSilent(d, () => false)
+		expect(newDeckCues([d], false)).toBe(true)
+		vi.advanceTimersByTime(SILENT_PLAYING_MS)
+		expect(d.is_playing).toBe(false)
+		expect(newDeckCues([d], false)).toBe(false)
+	})
+
+	it('keeps the mark when sound arrives in time', () => {
+		const d = deck()
+		applyStart(d, 'user_click_track')
+		const disarm = clearIfStaysSilent(d, () => false)
+		vi.advanceTimersByTime(SILENT_PLAYING_MS / 2)
+		disarm()
+		vi.advanceTimersByTime(SILENT_PLAYING_MS)
+		expect(d.is_playing).toBe(true)
+	})
+
+	it('keeps the mark when the media plays though no event said so', () => {
+		const d = deck()
+		applyStart(d, 'user_click_track')
+		clearIfStaysSilent(d, () => true)
+		vi.advanceTimersByTime(SILENT_PLAYING_MS)
+		expect(d.is_playing).toBe(true)
 	})
 })

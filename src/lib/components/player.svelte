@@ -24,6 +24,7 @@
 	import {followsClock} from '#lib/player/deck-mode.js'
 	import {calculateSeekTime, DRIFT_TOLERANCE_SECONDS} from '#lib/broadcast-utils.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
+	import {clearIfStaysSilent} from '#lib/player/cue.js'
 	import {createMediaSession} from '#lib/player/media-session.svelte.js'
 	import {createStallRecovery} from '#lib/player/stall-recovery.svelte.js'
 	import {appState, canEditChannel, deckAccent} from '#lib/app-state.svelte.js'
@@ -157,6 +158,14 @@
 
 	let didPlay = $state(false)
 	let userHasPlayed = $state(false)
+	/** The media reported playing and hasn't paused, ended or failed since. */
+	let sounding = $state(false)
+
+	// A deck marked playing that stays silent isn't playing (see clearIfStaysSilent).
+	$effect(() => {
+		if (!deck?.is_playing || sounding) return
+		return clearIfStaysSilent(deck, () => Boolean(mediaElement && !mediaElement.paused))
+	})
 	const isListeningToBroadcast = $derived(Boolean(deck?.listening_to_channel_id))
 	let showDeckActions = $derived(!isListeningToBroadcast || isListeningGroupControlDeck)
 
@@ -197,6 +206,7 @@
 		if (!trackChanged) return
 
 		prevTrackId = track.id
+		sounding = false
 
 		// Check if a user-initiated play flag was set
 		if (getUserInitiatedPlay(deckId) && !userHasPlayed) {
@@ -226,6 +236,7 @@
 		})
 		didPlay = true
 		userHasPlayed = true
+		sounding = true
 		if (deck) {
 			deck.is_playing = true
 			deck.cued = false
@@ -255,6 +266,7 @@
 	function handlePlaying() {
 		// `play` can precede buffering; reclaim controls when playback actually resumes too.
 		mediaSession.reassert()
+		sounding = true
 		const id = track?.id
 		if (!id || !isDbId(id) || !channel || !canEditChannel(channel.id)) return
 		if (!tracksCollection.state.get(id)?.playback_error) return
@@ -265,12 +277,14 @@
 
 	function handlePause() {
 		log.log('handlePause')
+		sounding = false
 		if (deck) deck.is_playing = false
 		if (mediaElement) recordSeekPosition(deckId, mediaElement.currentTime ?? 0)
 	}
 
 	/** @param {any} event */
 	function handleError(event) {
+		sounding = false
 		const error = event.target.error
 		if (error == null) {
 			log.warn('Error event with no error object')
@@ -303,6 +317,7 @@
 	}
 
 	function handleEndTrack() {
+		sounding = false
 		if (deck?.listening_to_channel_id) return
 		next(deckId, 'track_completed')
 	}
