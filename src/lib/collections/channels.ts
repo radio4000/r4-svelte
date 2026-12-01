@@ -136,7 +136,7 @@ function parseChannelParams(opts: LoadSubsetOptions | undefined) {
  * On-demand channel collection, keyed by id. Fetched by slug, id list, or paginated
  * browse query (with optional track-count/image/coordinate filters) — see `parseChannelParams`.
  */
-export const channelsCollection = createCollection<Channel, string>({
+export const channelsCollection = createCollection({
 	...queryCollectionOptions<Channel, unknown, QueryKey, string>({
 		autoIndex: 'eager',
 		defaultIndexType: BasicIndex,

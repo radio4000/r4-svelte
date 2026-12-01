@@ -55,10 +55,7 @@
 		{:else if userChannelsQuery.isLoadingError}
 			<p>
 				{m.auth_error_loading_channels({
-					message:
-						channelsCollection.utils.lastError instanceof Error
-							? channelsCollection.utils.lastError.message
-							: 'Sync failed'
+					message: channelsCollection.health.error?.message ?? 'Sync failed'
 				})}
 			</p>
 		{:else if userChannelsQuery.data?.length}

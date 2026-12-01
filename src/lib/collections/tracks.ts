@@ -109,7 +109,7 @@ const TRACKS_STALE_MS = 24 * 60 * 60 * 1000
  * On-demand track collection, keyed by id. Searches across channels go through
  * sdk.search.searchTracks in queryView, which writes its results in here.
  */
-export const tracksCollection = createCollection<Track, string>({
+export const tracksCollection = createCollection({
 	...queryCollectionOptions<Track, unknown, QueryKey, string>({
 		autoIndex: 'eager',
 		defaultIndexType: BasicIndex,
@@ -408,7 +408,10 @@ export async function checkTracksFreshness(slug: string): Promise<boolean> {
 	if (Date.now() - Math.max(checkedAt.get(slug) ?? 0, state.dataUpdatedAt) < 10_000) return false
 	checkedAt.set(slug, Date.now())
 	const rows = [...tracksCollection.state.values()].filter((t) => t.slug === slug)
-	const localLatest = rows.reduce((max, t) => (t.updated_at && t.updated_at > max ? t.updated_at : max), '')
+	const localLatest = rows.reduce(
+		(max, t) => (t.updated_at && t.updated_at > max ? t.updated_at : max),
+		''
+	)
 
 	const {data, error, count} = await sdk.supabase
 		.from('channel_tracks')
