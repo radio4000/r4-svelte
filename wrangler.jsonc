@@ -5,6 +5,10 @@
 	"compatibility_date": "2026-02-14",
 	// Svelte's async SSR needs AsyncLocalStorage from node:async_hooks.
 	"compatibility_flags": ["nodejs_compat"],
+	// Cache in front of the Worker; hooks.server.ts decides what is cacheable and for how long.
+	"cache": {
+		"enabled": true
+	},
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare/public"
