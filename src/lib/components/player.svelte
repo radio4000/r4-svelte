@@ -13,9 +13,9 @@
 		setUserInitiatedPlay,
 		rejoinAutoRadio,
 		recordSeekPosition,
-		seekTo,
 		toggleShuffle
 	} from '#lib/api.js'
+	import {seekTo} from '#lib/player/playback.js'
 	import {requestPlaybackWakeLock, releasePlaybackWakeLock} from '#lib/wake-lock.js'
 	import {requestAudioKeepAlive, releaseAudioKeepAlive} from '#lib/player/audio-keepalive.js'
 	import {getActiveQueue, canPlay, canPrev, canNext} from '#lib/player/queue.js'
@@ -28,7 +28,7 @@
 	import {createMediaSession} from '#lib/player/media-session.svelte.js'
 	import {createStallRecovery} from '#lib/player/stall-recovery.svelte.js'
 	import {appState, canEditChannel, deckAccent} from '#lib/app-state.svelte.js'
-	import {takeResumePosition} from '#lib/player/resume-position.js'
+	import {pendingResumeSeconds, takeResumePosition} from '#lib/player/resume-position.svelte.js'
 	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
@@ -234,7 +234,7 @@
 		}
 		if (mediaElement) recordSeekPosition(deckId, mediaElement.currentTime ?? 0)
 		const resume = takeResumePosition(deckId)
-		if (resume && resume.track_id === deck?.playlist_track && !deck.auto_radio)
+		if (resume && resume.track_id === deck?.playlist_track && !followsClock(deck))
 			seekTo(deckId, resume.seconds)
 		// Update track duration if missing (only for owned channels, once per track)
 		if (
@@ -637,12 +637,13 @@
 	<section class="bottom-chrome">
 		{#if appState.show_track_range_control !== false && displayTrack}
 			<PlayerProgress
-				currentTime={mediaCurrentTime}
+				currentTime={mediaCurrentTime || pendingResumeSeconds(deck) || 0}
 				{mediaDuration}
 				trackDuration={track?.duration}
 				isPlaying={Boolean(deck?.is_playing)}
 				disabled={isListeningToBroadcast}
 				onseek={(val) => {
+					takeResumePosition(deckId)
 					if (deck) deck.media_current_time = val
 					if (mediaElement) mediaElement.currentTime = val
 				}}
