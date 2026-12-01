@@ -9,7 +9,7 @@ import {getActiveQueue, queueInsertManyAfter, queueNext, queuePrev} from '#lib/p
 import {tracksCollection} from '#lib/collections/tracks.js'
 import {loadChannelTracks} from '#lib/player/channel-tracks.js'
 import {openDeck} from '#lib/player/open-deck.js'
-import {applyStart, newDeckCues, nextStartReason} from '#lib/player/cue.js'
+import {newDeckCues, nextStartReason} from '#lib/player/cue.js'
 import {getDeck, clearAutoRadio} from '#lib/decks.js'
 import {
 	clearQueueFilter,
@@ -20,7 +20,7 @@ import {
 	playTrack
 } from '#lib/player/playback.js'
 
-import type {Channel, ChannelRef, Deck, PlayEndReason, PlayStartReason} from '#lib/types.js'
+import type {Channel, ChannelRef, Deck, PlayEndReason} from '#lib/types.js'
 
 const log = logger.ns('api').seal()
 
@@ -108,18 +108,15 @@ export async function checkUser(sessionUser?: {id: string}) {
 	}
 }
 
-/** Open a deck for "New deck": cued while another deck plays or is about to
- *  (unless `new_deck_plays_alongside`), else asked to play from now. */
-function openNewDeck(reason: PlayStartReason): {deck: Deck; cue: boolean} {
-	const cue = newDeckCues(Object.values(appState.decks), Boolean(appState.new_deck_plays_alongside))
-	const deck = openDeck()
-	applyStart(deck, reason, cue)
-	return {deck, cue}
+/** Open a deck for "New deck": the first deck with something in it plays, later ones are cued. */
+function openNewDeck(): {deck: Deck; cue: boolean} {
+	const cue = newDeckCues(Object.values(appState.decks))
+	return {deck: openDeck(), cue}
 }
 
 /** Play a track in a fresh deck rather than the active one (e.g. "open in new deck"). */
 export async function playTrackInNewDeck(trackId: string, slug?: string) {
-	const {deck, cue} = openNewDeck('user_click_track')
+	const {deck, cue} = openNewDeck()
 	if (slug && !tracksCollection.get(trackId)) {
 		await loadChannelTracks(slug)
 	}
@@ -128,7 +125,7 @@ export async function playTrackInNewDeck(trackId: string, slug?: string) {
 
 /** Play a channel in a fresh deck rather than the active one (e.g. "open in new deck"). */
 export async function playChannelInNewDeck(channel: ChannelRef) {
-	const {deck, cue} = openNewDeck('play_channel')
+	const {deck, cue} = openNewDeck()
 	await playChannel(deck.id, channel, undefined, {cue})
 }
 

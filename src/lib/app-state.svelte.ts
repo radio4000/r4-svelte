@@ -131,7 +131,6 @@ export const defaultAppState: AppState = {
 	theme: undefined,
 	show_track_artwork: true,
 	default_new_deck_volume: 1,
-	new_deck_plays_alongside: false,
 	show_speed_control: false,
 	show_track_range_control: true,
 	use_pointer_cursor: true,
@@ -160,8 +159,6 @@ function loadState(): AppState {
 		const storedState = typeof localStorage !== 'undefined' ? localStorage.getItem(STATE_KEY) : null
 		if (storedState) {
 			const parsed = JSON.parse(storedState)
-			// Retired Dec 2026: "Auto-play" off is now the default whenever another deck plays (PR #265).
-			delete parsed.autoplay_new_deck
 			state = {...state, ...parsed}
 			for (const [id, deck] of Object.entries(state.decks)) {
 				state.decks[Number(id)] = normalizeLoadedDeck(Number(id), deck as Deck)

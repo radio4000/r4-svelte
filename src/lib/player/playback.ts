@@ -119,7 +119,6 @@ export async function playTrack(
 	if (!track) {
 		log.warn('play_track_not_loaded', {id})
 		deck.playlist_track = undefined
-		deck.is_playing = false
 		return
 	}
 
@@ -185,14 +184,10 @@ export async function playChannel(
 	log.log('play_channel', {deckId, id, slug})
 	leaveBroadcast(deckId)
 	const d = getDeck(deckId)
-	if (d) {
-		clearAutoRadio(d)
-		applyStart(d, 'play_channel', cue)
-	}
+	if (d) clearAutoRadio(d)
 	const tracks = newestFirst(await loadChannelTracks(slug))
 	if (!tracks.length) {
 		log.warn('play_channel_no_tracks', {slug})
-		if (d) d.is_playing = false
 		return
 	}
 	const ids = tracks.map((t) => t.id)
@@ -241,18 +236,13 @@ export function loadDeckView(
 
 // --- Transport: play, pause, seek ---
 
-/** Toggle play/pause; if the media element isn't mounted yet, marks playing and starts once it appears.
- *  A deck asked to play but still loading counts as playing, so this pauses it. */
+/** Toggle play/pause; if the media element isn't mounted yet, marks playing and starts once it appears. */
 export async function togglePlayPause(deckId: number) {
 	const deck = getDeck(deckId)
 	let player = getMediaPlayer(deckId)
-	if (deck?.is_playing || (player && !player.paused)) {
-		if (deck) deck.is_playing = false
-		player?.pause()
-		return
-	}
-	if (deck) applyStart(deck, 'user_click_track')
+	if (deck && (!player || player.paused)) deck.cued = false
 	if (!player) {
+		if (deck) deck.is_playing = true
 		setUserInitiatedPlay(deckId, true)
 		player = await waitForMediaPlayer(deckId, 5000)
 		if (!player) {
@@ -263,7 +253,11 @@ export async function togglePlayPause(deckId: number) {
 		player.play()
 		return
 	}
-	play(deckId, player)
+	if (player.paused) {
+		player.play()
+	} else {
+		player.pause()
+	}
 }
 
 /** Record a seek position. */

@@ -29,14 +29,6 @@
 			</fieldset>
 
 			<fieldset>
-				<legend>{m.settings_player_new_deck_alongside()}</legend>
-				<label>
-					<input type="checkbox" bind:checked={appState.new_deck_plays_alongside} />
-					{m.settings_player_new_deck_alongside_description()}
-				</label>
-			</fieldset>
-
-			<fieldset>
 				<legend>{m.settings_player_speed_control()}</legend>
 				<label>
 					<input type="checkbox" bind:checked={appState.show_speed_control} />
