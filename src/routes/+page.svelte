@@ -449,6 +449,11 @@
 		margin: 0;
 	}
 
+	/* Rows line up with the section headings */
+	section :global(.track-with-channel) {
+		padding-inline: 0;
+	}
+
 	[data-own] {
 		display: grid;
 		grid-template-columns: 3.5rem 1fr auto;
