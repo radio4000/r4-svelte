@@ -15,7 +15,6 @@ import {findAutoDecksForChannel, findChannelDeck, pickAutoResyncDeck} from '#lib
 import {getDeck, clearAutoRadio} from '#lib/decks.js'
 import {openDeck} from '#lib/player/open-deck.js'
 import {processViewTracks} from '#lib/views.svelte.js'
-import {tracksCollection} from '#lib/collections/tracks.js'
 import {serializeView, viewLabel, normalizeView, type View} from '#lib/views.js'
 import type {Deck, Track, ChannelRef} from '#lib/types.js'
 import {
