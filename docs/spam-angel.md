@@ -14,7 +14,7 @@ The database does the moderation. Quarantine is the one way, and it acts on the 
 
 - **Admins** have `"admin": true` in their `app_metadata`, set by the database owners in the dashboard SQL editor. No client holds the service role key.
 - **A code (2FA)**: to quarantine or release, admins also type a code from their authenticator app, valid 15 minutes, so that an admin's radio left signed in can't. Admins add the app in their account settings (`/account/2fa`); the page asks for a code when the database answers `admin code needed` (`admin-code-dialog.svelte`). Other accounts never see 2FA.
-- **Quarantine** (`quarantine_user_by_channel_slug`) hides the account's channels, tracks and follows from everyone but admins, and blocks its sign in for 30 days.
+- **Quarantine** (`quarantine_user_by_channel_slug`) stamps `quarantined_at` on all the account's channels and blocks its sign in for 30 days. Only admins can read a stamped channel, so its tracks drop out of every view and its follows drop out of the SDK, which both join channels. A raw `tracks` or `channel_track` read by id still finds a track until the purge.
 - **Release** (`release_user_by_channel_slug`) undoes it.
 - **Purge**: a daily job deletes accounts quarantined for more than 30 days.
 - **Queue** (`quarantined_accounts`): each quarantined account, its channels, who quarantined it, and when it will be purged.
