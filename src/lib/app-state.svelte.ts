@@ -130,7 +130,7 @@ export const defaultAppState: AppState = {
 	theme: undefined,
 	show_track_artwork: true,
 	default_new_deck_volume: 1,
-	autoplay_new_deck: true,
+	new_deck_plays_alongside: false,
 	show_speed_control: false,
 	show_track_range_control: true,
 	use_pointer_cursor: true,

@@ -29,10 +29,10 @@
 			</fieldset>
 
 			<fieldset>
-				<legend>{m.settings_player_autoplay()}</legend>
+				<legend>{m.settings_player_new_deck_alongside()}</legend>
 				<label>
-					<input type="checkbox" bind:checked={appState.autoplay_new_deck} />
-					{m.settings_player_autoplay_description()}
+					<input type="checkbox" bind:checked={appState.new_deck_plays_alongside} />
+					{m.settings_player_new_deck_alongside_description()}
 				</label>
 			</fieldset>
 

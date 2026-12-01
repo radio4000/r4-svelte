@@ -638,8 +638,6 @@
 	"settings_language_label": "Sprog",
 	"settings_page_title": "Indstillinger",
 	"settings_player": "Afspiller",
-	"settings_player_autoplay": "Auto-afspil",
-	"settings_player_autoplay_description": "Afspil track automatisk, når et nyt deck åbnes",
 	"settings_player_new_deck_volume": "Volumen på nye decks",
 	"settings_player_speed_control": "Hastighedskontrol",
 	"settings_player_speed_control_description": "Vis skyder til afspilningshastighed i deck-kontrollerne",

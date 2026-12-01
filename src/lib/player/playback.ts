@@ -131,7 +131,7 @@ export async function playTrack(
 		return
 	}
 
-	// Set flag for user-initiated playback (respects autoplay setting for fresh decks)
+	// A user action starts playback, except a fresh deck stays cued and paused while another plays.
 	const userInitiatedReasons = [
 		'user_click_track',
 		'user_next',
@@ -139,11 +139,14 @@ export async function playTrack(
 		'play_channel',
 		'play_search'
 	]
+	let holdPaused = false
 	if (userInitiatedReasons.includes(startReason)) {
-		const deckAlreadyPlaying = deck.is_playing || deck.playlist_track
-		if (appState.autoplay_new_deck || deckAlreadyPlaying) {
-			setUserInitiatedPlay(deckId, true)
-		}
+		const freshDeck = !deck.is_playing && !deck.playlist_track
+		const otherDeckPlaying = Object.values(appState.decks).some(
+			(d) => d.id !== deckId && d.is_playing
+		)
+		holdPaused = freshDeck && otherDeckPlaying && !appState.new_deck_plays_alongside
+		if (!holdPaused) setUserInitiatedPlay(deckId, true)
 	}
 
 	capturePlayHistory(deck, track, id, endReason, startReason, isEphemeral)
@@ -181,7 +184,7 @@ export async function playTrack(
 	if (player) {
 		player.volume = deck.volume
 		player.muted = deck.volume === 0 ? true : (deck.muted ?? false)
-		play(deckId, player)
+		if (!holdPaused) play(deckId, player)
 	}
 }
 

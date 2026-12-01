@@ -638,8 +638,6 @@
 	"settings_language_label": "语言",
 	"settings_page_title": "设置",
 	"settings_player": "播放器",
-	"settings_player_autoplay": "自动播放",
-	"settings_player_autoplay_description": "打开新 deck 时自动播放曲目",
 	"settings_player_new_deck_volume": "新 deck 音量",
 	"settings_player_speed_control": "速度控制",
 	"settings_player_speed_control_description": "在 deck 控件中显示播放速度滑杆",

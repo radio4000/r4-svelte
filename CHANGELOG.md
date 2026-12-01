@@ -1,5 +1,9 @@
 # Changelog
 
+## December 2026
+
+- #Player A new deck opened while another plays loads paused, ready to start; Settings → Player can start it right away instead
+
 ## November 2026
 
 - #Explore Paging, filtering and search keep showing the matching channels without loading the whole directory upfront

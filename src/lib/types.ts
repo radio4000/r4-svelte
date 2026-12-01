@@ -147,8 +147,8 @@ export interface AppState {
 	show_track_artwork: boolean
 	/** Default volume for new decks: 0 (silent) or 1 (full) */
 	default_new_deck_volume: 0 | 1
-	/** Whether new decks auto-play when a track is loaded */
-	autoplay_new_deck: boolean
+	/** Start a newly opened deck even while another deck plays. Off: it loads cued and paused. */
+	new_deck_plays_alongside: boolean
 	/** Show playback speed control in deck transport */
 	show_speed_control?: boolean
 	/** Show track progress/range control in deck transport */

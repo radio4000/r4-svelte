@@ -638,8 +638,6 @@
 	"settings_language_label": "Idioma",
 	"settings_page_title": "Ajustes",
 	"settings_player": "Reproductor",
-	"settings_player_autoplay": "Reproduccion automatica",
-	"settings_player_autoplay_description": "Reproducir automaticamente una pista al abrir un nuevo deck",
 	"settings_player_new_deck_volume": "Volumen de deck nuevo",
 	"settings_player_speed_control": "Control de velocidad",
 	"settings_player_speed_control_description": "Mostrar el deslizador de velocidad en el transporte del deck",

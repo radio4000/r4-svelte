@@ -638,8 +638,6 @@
 	"settings_language_label": "Lingua",
 	"settings_page_title": "Impostazioni",
 	"settings_player": "Lettore",
-	"settings_player_autoplay": "Riproduzione automatica",
-	"settings_player_autoplay_description": "Riproduci automaticamente la traccia quando apri un nuovo deck",
 	"settings_player_new_deck_volume": "Volume del nuovo deck",
 	"settings_player_speed_control": "Controllo velocità",
 	"settings_player_speed_control_description": "Mostra il cursore della velocità nel trasporto del deck",

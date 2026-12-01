@@ -638,8 +638,6 @@
 	"settings_language_label": "ভাষা",
 	"settings_page_title": "সেটিংস",
 	"settings_player": "প্লেয়ার",
-	"settings_player_autoplay": "অটো-প্লে",
-	"settings_player_autoplay_description": "নতুন ডেক খুললে ট্র্যাক স্বয়ংক্রিয়ভাবে চালান",
 	"settings_player_new_deck_volume": "নতুন ডেকের ভলিউম",
 	"settings_player_speed_control": "গতি নিয়ন্ত্রণ",
 	"settings_player_speed_control_description": "ডেক কন্ট্রোলে প্লেব্যাক গতির স্লাইডার দেখান",

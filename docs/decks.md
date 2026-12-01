@@ -24,6 +24,8 @@ Four booleans on the `Deck` type. `compact`/`expanded` are mutually exclusive. T
 
 Deck ID 1 (the default) is hidden until it has queued tracks or an active track. Additional decks are always visible once created.
 
+A new deck opened while another deck plays loads its track cued and paused (`playTrack`, unless `appState.new_deck_plays_alongside`). With nothing playing it starts as usual.
+
 ## Mobile layout behavior
 
 On mobile (≤768px) a deck has two states: compact (bottom bar) or expanded (fullscreen) — the mini-bar/now-playing pattern. The in-strip state isn't reachable through interactions:

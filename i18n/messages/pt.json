@@ -638,8 +638,6 @@
 	"settings_language_label": "Idioma",
 	"settings_page_title": "Configurações",
 	"settings_player": "Reprodutor",
-	"settings_player_autoplay": "Reprodução automática",
-	"settings_player_autoplay_description": "Reproduzir automaticamente a faixa ao abrir um novo deck",
 	"settings_player_new_deck_volume": "Volume do novo deck",
 	"settings_player_speed_control": "Controlo de velocidade",
 	"settings_player_speed_control_description": "Mostrar o slider de velocidade no transporte do deck",

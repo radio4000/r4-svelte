@@ -638,8 +638,6 @@
 	"settings_language_label": "言語",
 	"settings_page_title": "設定",
 	"settings_player": "プレーヤー",
-	"settings_player_autoplay": "自動再生",
-	"settings_player_autoplay_description": "新しいデッキを開いたときにトラックを自動再生",
 	"settings_player_new_deck_volume": "新しいデッキの音量",
 	"settings_player_speed_control": "再生速度",
 	"settings_player_speed_control_description": "デッキ操作に再生速度スライダーを表示",
