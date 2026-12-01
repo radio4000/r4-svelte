@@ -26,6 +26,7 @@
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import ChannelCard from '#lib/components/channel-card.svelte'
 	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
+	import BroadcastCard from '#lib/components/broadcast-card.svelte'
 	import AddTrackDialog from '#lib/components/track-add-dialog.svelte'
 	import BroadcastToggle from '#lib/components/broadcast-toggle.svelte'
 	import Tracklist from '#lib/components/tracklist.svelte'
@@ -103,17 +104,16 @@
 	// Who is live, the channels you follow first; then the rest of who you follow
 	const broadcastsQuery = useLiveQuery(broadcastsCollection)
 	const followedIds = $derived(new Set(follows.followedIds))
-	const liveChannels = $derived(
+	const liveBroadcasts = $derived(
 		(broadcastsQuery.data ?? [])
+			.filter((b) => b.channels)
 			.toSorted(
 				(a, b) =>
 					Number(followedIds.has(b.channel_id)) - Number(followedIds.has(a.channel_id)) ||
 					(b.track_played_at ?? '').localeCompare(a.track_played_at ?? '')
 			)
-			.map((b) => b.channels)
-			.filter(Boolean)
 	)
-	const liveIds = $derived(new Set(liveChannels.map((c) => c.id)))
+	const liveIds = $derived(new Set(liveBroadcasts.map((b) => b.channel_id)))
 	const followedChannels = $derived(follows.followedChannels.filter((c) => !liveIds.has(c.id)))
 
 	// Latest tracks: from the channels you follow, else from everyone
@@ -285,15 +285,15 @@
 		{/if}
 	{/if}
 
-	{#if liveChannels.length}
+	{#if liveBroadcasts.length}
 		<section>
 			<header>
 				<h2>{m.home_broadcasting()}</h2>
 				<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
 			</header>
 			<ul>
-				{#each liveChannels as channel (channel.id)}
-					<li><ChannelMicroCard {channel} /></li>
+				{#each liveBroadcasts as broadcast (broadcast.channel_id)}
+					<li><BroadcastCard {broadcast} /></li>
 				{/each}
 			</ul>
 		</section>
