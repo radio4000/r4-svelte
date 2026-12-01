@@ -11,6 +11,7 @@ import {LOCAL_STORAGE_KEYS} from '#lib/storage-keys.js'
 import type {Deck} from '#lib/types.js'
 
 const RESUME_KEY = LOCAL_STORAGE_KEYS.resumePositions
+const END_MARGIN_SECONDS = 10
 
 type ResumePosition = {track_id: string; seconds: number}
 
@@ -46,6 +47,8 @@ if (typeof window !== 'undefined') {
 		for (const deck of Object.values(appState.decks)) {
 			if (followsClock(deck) || !deck.playlist_track) continue
 			const seconds = Math.floor(deck.media_current_time ?? 0)
+			// Paused in the outro: resuming there would play a moment and skip to the next track.
+			if ((deck.media_duration ?? Infinity) - seconds < END_MARGIN_SECONDS) continue
 			const unplayed = pendingResumeSeconds(deck)
 			if (!seconds && unplayed) positions[deck.id] = {track_id: deck.playlist_track, seconds: unplayed}
 			else if (seconds) positions[deck.id] = {track_id: deck.playlist_track, seconds}
