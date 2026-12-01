@@ -14,7 +14,7 @@
 		"lint": "eslint .",
 		"check": "bun run format && bun run biome && bun run lint",
 		"knip": "knip-bun",
-		"types": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+		"types": "svelte-kit sync && rm -rf .svelte-kit/.svelte-check && svelte-check --tsgo --tsconfig ./tsconfig.json",
 		"test": "vitest run",
 		"bench": "bun perf/bench.ts",
 		"i18n": "node i18n/sync.js && bunx @inlang/paraglide-js compile --project ./i18n/project.inlang --outdir ./src/lib/paraglide",

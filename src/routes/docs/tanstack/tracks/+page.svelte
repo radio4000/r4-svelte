@@ -127,9 +127,7 @@
 		<p>Loading…</p>
 	{:else if tracksQuery.isLoadingError}
 		<p class="error" role="alert">
-			{tracksCollection.utils.lastError instanceof Error
-				? tracksCollection.utils.lastError.message
-				: 'Sync failed'}
+			{tracksCollection.health.error?.message ?? 'Sync failed'}
 		</p>
 	{:else if tracksQuery.data?.length}
 		<p>{tracksQuery.data.length} tracks for {userChannel?.slug}</p>

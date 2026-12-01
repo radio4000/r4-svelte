@@ -178,9 +178,7 @@
 		<p>Loading…</p>
 	{:else if myChannelQuery.isLoadingError}
 		<p class="error" role="alert">
-			{channelsCollection.utils.lastError instanceof Error
-				? channelsCollection.utils.lastError.message
-				: 'Sync failed'}
+			{channelsCollection.health.error?.message ?? 'Sync failed'}
 		</p>
 	{:else if myChannels.length}
 		<table>
@@ -354,9 +352,7 @@
 		<p>Loading…</p>
 	{:else if latestQuery.isLoadingError}
 		<p class="error" role="alert">
-			{channelsCollection.utils.lastError instanceof Error
-				? channelsCollection.utils.lastError.message
-				: 'Sync failed'}
+			{channelsCollection.health.error?.message ?? 'Sync failed'}
 		</p>
 	{:else if latestChannels.length}
 		<table>
