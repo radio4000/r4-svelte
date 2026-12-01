@@ -8,7 +8,7 @@ Supabase PostgreSQL is the source of truth. Access via [`@radio4000/sdk`](radio4
 
 `appState` is a Svelte-reactive global persisted to localStorage (`app-state.svelte.ts`). Holds deck/player state, queue contents, user settings, UI preferences — anything that should survive a refresh but isn't synced to the server. See `AppState` and `Deck` in `types.ts`.
 
-Persistence uses two localStorage keys: one for general state, one for queue arrays (so large arrays aren't reserialized on every small change). Transient deck runtime fields are excluded and reset on reload: media progress (`media_current_time`, `media_duration`), live/broadcast listening flags, drift flags, play/seek timestamps.
+Persistence uses three localStorage keys: one for general state, one for queue arrays (so large arrays aren't reserialized on every small change), and one for each deck's playhead (`resume-position.svelte.ts`), written when the page hides so a reload can show the spot and resume there on play. Transient deck runtime fields are excluded and reset on reload: media progress (`media_current_time`, `media_duration`), live/broadcast listening flags, drift flags, play/seek timestamps.
 
 ## Local sync and caching
 

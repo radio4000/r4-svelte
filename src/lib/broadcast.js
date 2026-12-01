@@ -22,8 +22,12 @@ import {
 } from '#lib/broadcast-teardown.js'
 import {watch} from '#lib/watch.svelte.js'
 import {logger} from '#lib/logger.js'
-import {sdk} from '@radio4000/sdk'
-import {broadcastsCollection} from '#lib/collections/broadcasts.js'
+import {sdk, SUPABASE_URL, SUPABASE_KEY} from '@radio4000/sdk'
+import {
+	broadcastsCollection,
+	readBroadcast,
+	BROADCAST_STALE_MS
+} from '#lib/collections/broadcasts.js'
 import {channelsCollection} from '#lib/collections/channels.js'
 import {tracksCollection} from '#lib/collections/tracks.js'
 import {loadChannelTracks, loadTrack} from '#lib/player/channel-tracks.js'
@@ -392,8 +396,9 @@ function applyBroadcastFieldsToMedia(mediaEl, fields) {
 /**
  * @param {number} deckId
  * @param {Partial<BroadcastDeckState> & {channel_id: string}} broadcast
+ * @param {number} [seq] State message this came from; a newer one takes over after any await.
  */
-async function playBroadcastTrack(deckId, broadcast) {
+async function playBroadcastTrack(deckId, broadcast, seq) {
 	const {track_id, channel_id} = broadcast
 	if (!track_id) return false
 
@@ -417,11 +422,14 @@ async function playBroadcastTrack(deckId, broadcast) {
 		}
 	}
 	if (!track) return false
+	// A slow load can finish after a newer track change already played; don't start the old one.
+	if (isSuperseded(channel_id, seq)) return false
 
 	const seekTime = calculateSeekTime(broadcast, track)
 	// Ensure autoplay can start from a user-initiated join
 	setUserInitiatedPlay(deckId, true)
 	await playTrack(deckId, track_id, null, 'broadcast_sync')
+	if (isSuperseded(channel_id, seq)) return false
 	if (seekTime !== undefined) {
 		const seekJobId = nextSeekJobId(deckId)
 		await seekWhenReady(deckId, seekTime, seekJobId)
@@ -809,7 +817,7 @@ async function syncDeckToBroadcastState(deckId, channelId, state, seq) {
 		...pickBroadcastFields(state)
 	})
 	if (trackChanged) {
-		await playBroadcastTrack(deckId, {...state, channel_id: channelId})
+		await playBroadcastTrack(deckId, {...state, channel_id: channelId}, seq)
 		return
 	}
 
@@ -903,4 +911,68 @@ if (typeof window !== 'undefined') {
 				)
 		}
 	)
+}
+
+// Going off air with the page. A closed tab can't tell a reload from a close, so it
+// doesn't delete the row: that would kick listeners off during a reload. It backdates the
+// row's heartbeat instead, which hides it everywhere at once. A reload that plays again
+// within the cron's ten minutes picks the same row back up.
+const RESUME_KEY = 'r5-broadcast-resume'
+if (typeof window !== 'undefined') {
+	/** @type {string | undefined} */
+	let accessToken
+	sdk.supabase.auth.onAuthStateChange((_event, session) => {
+		accessToken = session?.access_token
+	})
+
+	window.addEventListener('pagehide', (event) => {
+		if (event.persisted) return
+		const deck = Object.values(appState.decks).find((d) => d.broadcasting_channel_id)
+		const channelId = deck?.broadcasting_channel_id
+		if (!deck || !channelId || !accessToken) return
+		sessionStorage.setItem(RESUME_KEY, JSON.stringify({channelId, deckId: deck.id}))
+		fetch(`${SUPABASE_URL}/rest/v1/broadcast?channel_id=eq.${channelId}`, {
+			method: 'PATCH',
+			keepalive: true,
+			headers: {
+				apikey: SUPABASE_KEY,
+				Authorization: `Bearer ${accessToken}`,
+				'Content-Type': 'application/json',
+				Prefer: 'return=minimal'
+			},
+			body: JSON.stringify({
+				track_played_at: new Date(Date.now() - BROADCAST_STALE_MS * 2).toISOString()
+			})
+		})
+	})
+
+	const saved = sessionStorage.getItem(RESUME_KEY)
+	sessionStorage.removeItem(RESUME_KEY)
+	/** @type {{channelId: string, deckId: number} | null} */
+	const resume = saved ? JSON.parse(saved) : null
+	if (resume) {
+		let resumed = false
+		const stop = watch(
+			() => {
+				const deck = appState.decks[resume.deckId]
+				return Boolean(
+					deck?.is_playing && deck.playlist_track && appState.channels?.includes(resume.channelId)
+				)
+			},
+			async (ready) => {
+				if (!ready || resumed) return
+				resumed = true
+				queueMicrotask(() => stop())
+				// Gone means it was stopped elsewhere or swept: don't start a new one unasked.
+				if (!(await readBroadcast(resume.channelId))) return
+				const deck = appState.decks[resume.deckId]
+				if (!deck) return
+				log.log(`resume_after_reload @${label(resume.channelId)}`)
+				deck.broadcasting_channel_id = resume.channelId
+				upsertRemoteBroadcast(resume.channelId).catch((error) =>
+					log.warn('resume_failed', {error: /** @type {Error} */ (error).message})
+				)
+			}
+		)
+	}
 }

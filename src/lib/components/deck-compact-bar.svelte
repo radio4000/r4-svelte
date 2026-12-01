@@ -18,6 +18,7 @@
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
 	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
 	import {followsClock} from '#lib/player/deck-mode.js'
+	import {pendingResumeSeconds, takeResumePosition} from '#lib/player/resume-position.svelte.js'
 	import {getActiveQueue, canPlay, canPrev, canNext} from '#lib/player/queue.js'
 	import {parseUrl} from 'media-now/parse-url'
 	import * as m from '#lib/paraglide/messages.js'
@@ -96,12 +97,13 @@
 	<div class="deck-inner" class:active-track-bg={Boolean(displayTrack)}>
 		{#if appState.show_track_range_control !== false && displayTrack}
 			<PlayerProgress
-				currentTime={deck?.media_current_time ?? 0}
+				currentTime={deck?.media_current_time || pendingResumeSeconds(deck) || 0}
 				mediaDuration={deck?.media_duration ?? NaN}
 				trackDuration={displayTrack?.duration}
 				isPlaying={Boolean(deck?.is_playing)}
 				disabled={Boolean(deck?.listening_to_channel_id)}
 				onseek={(val) => {
+					takeResumePosition(deckId)
 					if (deck) {
 						deck.media_current_time = val
 						deck.cued = false

@@ -10,6 +10,14 @@ Sending is an observer: `broadcast.js` watches the broadcaster's decks. Deck and
 
 Broadcast cleanup is handled inside `broadcast.js` liveness monitoring (not UI handlers).
 
+## Going off air
+
+While live, the broadcaster rewrites its row every 15–20s, which bumps `track_played_at`. That column is the heartbeat. A row more than a minute old is treated as gone: every listing of live broadcasts (`broadcastsCollection`) drops it, and checks again every 10s, so a crashed or offline tab disappears within about a minute.
+
+Closing the tab backdates the heartbeat, so the broadcast disappears at once. It doesn't delete the row, because a reload looks the same as a close, and a delete would kick listeners off. After a reload, the broadcast resumes the first time that deck plays again, as long as the row is still there.
+
+Stale rows are deleted by a pg_cron job on production, every 5 minutes, for rows older than 10 minutes. It isn't in the supabase repo's migrations.
+
 ## Drift and resync
 
 Listeners continuously compare local playback against expected broadcast position.

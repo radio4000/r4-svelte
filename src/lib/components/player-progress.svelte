@@ -19,12 +19,13 @@
 
 <menu class="progress">
 	<time>{formatDuration(currentTime, '-:--')}</time>
+	<!-- value waits for a duration: a range clamps it to the old max and won't move it back -->
 	<input
 		type="range"
 		min="0"
 		max={hasDuration ? duration : 0}
 		step="any"
-		value={currentTime}
+		value={hasDuration ? currentTime : 0}
 		oninput={(e) => onseek?.(Number(e.currentTarget.value))}
 		disabled={disabled || !hasDuration}
 		class:inactive={!isPlaying && !disabled}

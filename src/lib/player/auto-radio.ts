@@ -170,3 +170,32 @@ export function playbackState(
 		secondsUntilNextTrack
 	}
 }
+
+export interface Schedule extends WeeklyShuffleResult {
+	snap: PlaybackSnapshot
+}
+
+const shuffleMemo = new WeakMap<AutoTrack[], {key: string; result: WeeklyShuffleResult}>()
+
+/**
+ * This week's order and where the clock stands in it, from one reading of the clock, so a
+ * Sunday rollover can't fall between the shuffle and the snapshot. The single source for
+ * joining, ending a track and drift. The shuffle is memoized per input array and week:
+ * drift asks on every timeupdate.
+ */
+export function scheduleAt(
+	tracks: AutoTrack[],
+	rotationStartUnix: number,
+	nowMs: number,
+	viewSeed?: string
+): Schedule | null {
+	const key = `${rotationStartUnix}|${sundayWeekNumber(nowMs)}|${viewSeed ?? ''}`
+	let memo = shuffleMemo.get(tracks)
+	if (memo?.key !== key) {
+		memo = {key, result: weeklyShuffle(tracks, rotationStartUnix, nowMs, viewSeed)}
+		shuffleMemo.set(tracks, memo)
+	}
+	const {tracks: shuffled, totalDuration} = memo.result
+	const snap = playbackState(shuffled, totalDuration, rotationStartUnix, nowMs)
+	return snap ? {tracks: shuffled, totalDuration, snap} : null
+}

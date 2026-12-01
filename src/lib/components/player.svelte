@@ -15,18 +15,21 @@
 		recordSeekPosition,
 		toggleShuffle
 	} from '#lib/api.js'
+	import {seekTo} from '#lib/player/playback.js'
 	import {requestPlaybackWakeLock, releasePlaybackWakeLock} from '#lib/wake-lock.js'
 	import {requestAudioKeepAlive, releaseAudioKeepAlive} from '#lib/player/audio-keepalive.js'
 	import {getActiveQueue, canPlay, canPrev, canNext} from '#lib/player/queue.js'
 	import {sortedListeningDeckIds, sortedDeckIds, isGroupControlDeck} from '#lib/deck.js'
-	import {playbackState, toAutoTracks, AUTO_RADIO_SYNC_GRACE_MS} from '#lib/player/auto-radio.js'
-	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
+	import {scheduleAt, toAutoTracks, AUTO_RADIO_SYNC_GRACE_MS} from '#lib/player/auto-radio.js'
+	import {serializeView} from '#lib/views.js'
+	import {trackEnded, resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
 	import {followsClock} from '#lib/player/deck-mode.js'
 	import {calculateSeekTime, DRIFT_TOLERANCE_SECONDS} from '#lib/broadcast-utils.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
 	import {createMediaSession} from '#lib/player/media-session.svelte.js'
 	import {createStallRecovery} from '#lib/player/stall-recovery.svelte.js'
 	import {appState, canEditChannel, deckAccent} from '#lib/app-state.svelte.js'
+	import {pendingResumeSeconds, takeResumePosition} from '#lib/player/resume-position.svelte.js'
 	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
@@ -46,9 +49,8 @@
 	import * as m from '#lib/paraglide/messages.js'
 	import {
 		trackAutoRadioPresence,
-		untrackAutoRadioPresence,
 		trackBroadcastPresence,
-		untrackBroadcastPresence
+		trackHostPresence
 	} from '#lib/presence.svelte.js'
 	/** @typedef {import('#lib/types.js').Track} Track */
 	/** @typedef {import('#lib/types.js').Channel} Channel */
@@ -151,7 +153,6 @@
 			((deck?.playlist_tracks ?? []).map((id) => state.get(id)).filter(Boolean))
 		)
 	})
-	const syncTotalDuration = $derived(syncAutoTracks.reduce((sum, t) => sum + t.duration, 0))
 
 	let deckMenu = $state(/** @type {{close: () => void} | undefined} */ (undefined))
 
@@ -234,6 +235,11 @@
 			mediaElement.playbackRate = deck.speed ?? 1
 		}
 		if (mediaElement) recordSeekPosition(deckId, mediaElement.currentTime ?? 0)
+		const resume = takeResumePosition(deckId)
+		if (resume && resume.track_id === deck?.playlist_track && !followsClock(deck))
+			seekTo(deckId, resume.seconds)
+		// An auto-radio deck restored from a reload has never synced this session: join live time.
+		if (deck?.auto_radio && !deck.auto_radio_synced_at) resyncAutoRadio(deckId)
 		// Update track duration if missing (only for owned channels, once per track)
 		if (
 			track &&
@@ -303,8 +309,7 @@
 	}
 
 	function handleEndTrack() {
-		if (deck?.listening_to_channel_id) return
-		next(deckId, 'track_completed')
+		trackEnded(deckId, (id) => next(id, 'track_completed'))
 	}
 
 	function applyInitialVolume() {
@@ -435,12 +440,15 @@
 		// evaluating in between flags a false positive on the very next timeupdate.
 		if (Date.now() - (deck.auto_radio_synced_at ?? 0) < AUTO_RADIO_SYNC_GRACE_MS) return
 		if (t < DRIFT_TOLERANCE_SECONDS) return
-		const snap = playbackState(
+		// A partial set shuffles differently from everyone else's; wait for the rest.
+		if (syncAutoTracks.length !== deck.playlist_tracks.length) return
+		const viewSeed = deck.view ? serializeView(deck.view) : undefined
+		const snap = scheduleAt(
 			syncAutoTracks,
-			syncTotalDuration,
 			deck.auto_radio_rotation_start,
-			Date.now()
-		)
+			Date.now(),
+			viewSeed
+		)?.snap
 		const drifted =
 			!snap ||
 			deck.playlist_track !== snap.currentTrack.id ||
@@ -457,18 +465,9 @@
 		if (!sharePresence) return
 		const autoSlug = deck?.auto_radio ? deck.playlist_slug : undefined
 
-		if (autoSlug) {
-			untrack(() => trackAutoRadioPresence(autoSlug, deck.view))
-			return () => untrackAutoRadioPresence(autoSlug)
-		}
-		if (listenSlug) {
-			untrack(() => trackBroadcastPresence(listenSlug))
-			return () => untrackBroadcastPresence(listenSlug)
-		}
-		if (broadcastSlug) {
-			untrack(() => trackBroadcastPresence(broadcastSlug))
-			return () => untrackBroadcastPresence(broadcastSlug)
-		}
+		if (autoSlug) return untrack(() => trackAutoRadioPresence(autoSlug, deck.view))
+		if (listenSlug) return untrack(() => trackBroadcastPresence(listenSlug))
+		if (broadcastSlug) return untrack(() => trackHostPresence(broadcastSlug))
 	})
 
 	// Broadcast drift — O(1) arithmetic per tick
@@ -635,12 +634,13 @@
 	<section class="bottom-chrome">
 		{#if appState.show_track_range_control !== false && displayTrack}
 			<PlayerProgress
-				currentTime={mediaCurrentTime}
+				currentTime={mediaCurrentTime || pendingResumeSeconds(deck) || 0}
 				{mediaDuration}
 				trackDuration={track?.duration}
 				isPlaying={Boolean(deck?.is_playing)}
 				disabled={isListeningToBroadcast}
 				onseek={(val) => {
+					takeResumePosition(deckId)
 					if (deck) {
 						deck.media_current_time = val
 						deck.cued = false

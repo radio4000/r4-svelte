@@ -6,9 +6,10 @@
 	import {calculateSeekTime} from '#lib/broadcast-utils.js'
 	import {formatDuration} from '#lib/dates.js'
 	import {findListeningDeck} from '#lib/deck.js'
-	import {eq} from '@tanstack/db'
+	import {inArray} from '@tanstack/db'
 	import {tracksCollection} from '#lib/collections/tracks.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
+	import {isDbId} from '#lib/utils.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import Icon from '#lib/components/icon.svelte'
@@ -18,16 +19,21 @@
 	let {broadcast} = $props()
 
 	const channel = $derived(broadcast.channels)
-	const deck = $derived(broadcast.decks?.[0])
-	// Decks carry only the track id; the title and duration come from the track
-	const trackQuery = useLiveQuery((q) => {
-		const id = deck?.track_id
-		return id ? q.from({t: tracksCollection}).where(({t}) => eq(t.id, id)) : null
+	// A channel can broadcast several decks at once; the card shows each one
+	const decks = $derived(broadcast.decks?.length ? broadcast.decks : [undefined])
+	// Decks carry only the track id; the title and duration come from the track.
+	// Unsaved (ephemeral) tracks aren't in the database and bring their own title;
+	// one of their ids in the query would fail the lookup for the saved ones too.
+	const trackIds = $derived(decks.map((d) => d?.track_id).filter((id) => isDbId(id)))
+	const tracksQuery = useLiveQuery((q) => {
+		const ids = trackIds
+		return ids.length ? q.from({t: tracksCollection}).where(({t}) => inArray(t.id, ids)) : null
 	})
-	const track = $derived(
-		/** @type {import('#lib/types.js').Track | undefined} */ (trackQuery.data?.[0])
+	const tracksById = $derived(
+		new Map(
+			/** @type {import('#lib/types.js').Track[]} */ (tracksQuery.data ?? []).map((t) => [t.id, t])
+		)
 	)
-	const title = $derived(track?.title ?? deck?.track_title)
 	const listeners = $derived(channelPresence[channel.slug]?.broadcast ?? 0)
 	const isListening = $derived(
 		!!findListeningDeck(appState.decks, appState.active_deck_id, channel.id)
@@ -46,9 +52,16 @@
 		return () => unwatchPresence(slug)
 	})
 
-	const position = $derived.by(() => {
+	const rows = $derived.by(() => {
 		void now
-		return deck ? calculateSeekTime(deck, {duration: track?.duration}) : undefined
+		return decks.map((deck) => {
+			const track = deck?.track_id ? tracksById.get(deck.track_id) : undefined
+			return {
+				title: track?.title ?? deck?.track_title,
+				playing: deck?.is_playing ?? true,
+				position: deck ? calculateSeekTime(deck, {duration: track?.duration}) : undefined
+			}
+		})
 	})
 	const liveMinutes = $derived(
 		Math.max(
@@ -66,7 +79,7 @@
 	)
 </script>
 
-<article class="broadcast-card" data-playing={deck?.is_playing ?? true}>
+<article class="broadcast-card" data-playing={rows.some((row) => row.playing)}>
 	<a href={resolve('/[slug]', {slug: channel.slug})}>
 		<ChannelAvatar id={channel.image} alt={channel.name} />
 	</a>
@@ -74,11 +87,15 @@
 		<a href={resolve('/[slug]', {slug: channel.slug})}>@{channel.slug}</a>
 		<small><mark>{m.status_live_short()}</mark> {liveFor}</small>
 	</header>
-	<p>
-		<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
-		<span class="title">{title ?? m.broadcast_card_between_tracks()}</span>
-		{#if position != null}<time>{formatDuration(position)}</time>{/if}
-	</p>
+	<ul>
+		{#each rows as row, i (i)}
+			<li data-playing={row.playing}>
+				<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+				<span class="title">{row.title ?? m.broadcast_card_between_tracks()}</span>
+				{#if row.position != null}<time>{formatDuration(row.position)}</time>{/if}
+			</li>
+		{/each}
+	</ul>
 	<footer>
 		{#if listeners}
 			<small>
@@ -154,12 +171,21 @@
 		}
 	}
 
-	p {
+	ul {
 		grid-area: track;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		min-width: 0;
+	}
+
+	li {
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
-		margin: 0;
 		min-width: 0;
 
 		.title {
@@ -216,7 +242,9 @@
 			> a {
 				animation: breathe 2.4s ease-in-out infinite;
 			}
+		}
 
+		li[data-playing='true'] {
 			.bars i {
 				animation: bar 0.9s ease-in-out infinite alternate;
 			}

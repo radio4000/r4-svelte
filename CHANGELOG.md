@@ -2,7 +2,9 @@
 
 ## December 2026
 
-- #Player A new deck opened while another plays loads paused, ready to start; Settings → Player can start it right away instead
+- #Player Only the first deck starts on its own; every new deck after it opens paused, ready to play
+- #Player Auto-radio stays on the clock in a background tab, instead of falling a little further behind with every track until you looked
+- #Broadcast Listener counts leave out the broadcaster, count a multi-deck broadcast once, and keep listeners whose connection dropped and came back
 
 ## November 2026
 
