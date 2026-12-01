@@ -34,7 +34,13 @@
 	let rssHref = $derived(resolve('/[slug].rss', {slug}))
 	let tid = $derived(page.params.tid)
 	let isTrackDetail = $derived(Boolean(tid))
-	let authHref = $derived(`/auth?redirect=${encodeURIComponent(page.url.pathname)}`)
+	// Plain /auth in the markup so crawlers see one URL, not one per page
+	function signInHere(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+			return
+		event.preventDefault()
+		goto(resolve('/auth') + `?redirect=${encodeURIComponent(page.url.pathname)}`)
+	}
 
 	// --- Channel resolution ---
 	// Slug → ID on first hit, then query by stable ID.
@@ -283,7 +289,8 @@
 						<ButtonFollow channel={displayChannel} />
 					{:else}
 						<a
-							href={authHref}
+							href={resolve('/auth')}
+							onclick={signInHere}
 							class="btn"
 							rel="nofollow"
 							{@attach tooltip({content: m.common_follow()})}
