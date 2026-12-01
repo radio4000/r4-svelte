@@ -21,7 +21,11 @@
 	import {getActiveQueue, canPlay, canPrev, canNext} from '#lib/player/queue.js'
 	import {sortedListeningDeckIds, sortedDeckIds, isGroupControlDeck} from '#lib/deck.js'
 	import {playbackState, toAutoTracks, AUTO_RADIO_SYNC_GRACE_MS} from '#lib/player/auto-radio.js'
-	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
+	import {
+		advanceAutoRadio,
+		resyncAutoRadio,
+		leaveAutoRadio
+	} from '#lib/player/auto-radio-actions.js'
 	import {followsClock} from '#lib/player/deck-mode.js'
 	import {calculateSeekTime, DRIFT_TOLERANCE_SECONDS} from '#lib/broadcast-utils.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
@@ -50,6 +54,7 @@
 		trackAutoRadioPresence,
 		untrackAutoRadioPresence,
 		trackBroadcastPresence,
+		trackHostPresence,
 		untrackBroadcastPresence
 	} from '#lib/presence.svelte.js'
 	/** @typedef {import('#lib/types.js').Track} Track */
@@ -308,6 +313,15 @@
 
 	function handleEndTrack() {
 		if (deck?.listening_to_channel_id) return
+		if (deck?.auto_radio) {
+			advanceAutoRadio(deckId)
+				.catch((error) => {
+					log.warn('advance_auto_radio_failed', error?.message)
+					return false
+				})
+				.then((moved) => moved || next(deckId, 'track_completed'))
+			return
+		}
 		next(deckId, 'track_completed')
 	}
 
@@ -470,7 +484,7 @@
 			return () => untrackBroadcastPresence(listenSlug)
 		}
 		if (broadcastSlug) {
-			untrack(() => trackBroadcastPresence(broadcastSlug))
+			untrack(() => trackHostPresence(broadcastSlug))
 			return () => untrackBroadcastPresence(broadcastSlug)
 		}
 	})

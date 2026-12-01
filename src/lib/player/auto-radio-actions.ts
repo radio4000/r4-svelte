@@ -16,6 +16,7 @@ import {findAutoDecksForChannel, findChannelDeck, pickAutoResyncDeck} from '#lib
 import {getDeck, clearAutoRadio} from '#lib/decks.js'
 import {openDeck} from '#lib/player/open-deck.js'
 import {processViewTracks} from '#lib/views.svelte.js'
+import {tracksCollection} from '#lib/collections/tracks.js'
 import {serializeView, viewLabel, normalizeView, type View} from '#lib/views.js'
 import type {Track, ChannelRef} from '#lib/types.js'
 import {
@@ -150,6 +151,42 @@ export async function resyncAutoRadio(deckId: number) {
 	} else {
 		await seekToAutoRadioOffset(deckId, shuffled, totalDuration, rotationStartUnix)
 	}
+}
+
+/** A track ended on an auto-radio deck: play what the clock has on now, at its offset,
+ *  instead of the next track in the queue. Every switch takes a second or two the schedule
+ *  doesn't count, and ads or buffering take more, so following the queue left a deck one
+ *  more gap behind per track. Nothing corrected that until the tab came back into view.
+ *  Resolves false when the queue should advance as usual: the deck isn't on the clock,
+ *  its tracks aren't all loaded, or the track ended before its slot did. */
+export async function advanceAutoRadio(deckId: number): Promise<boolean> {
+	const deck = getDeck(deckId)
+	if (!deck?.auto_radio || deck.auto_radio_rotation_start == null) return false
+	const rotationStartUnix = deck.auto_radio_rotation_start
+	const loaded = deck.playlist_tracks.map((id) => tracksCollection.get(id)).filter(Boolean)
+	const autoTracks = toAutoTracks(loaded as Track[])
+	// A partial set shuffles differently from everyone else's.
+	if (!autoTracks.length || autoTracks.length !== deck.playlist_tracks.length) return false
+
+	const viewSeed = deck.view ? serializeView(deck.view) : undefined
+	const {tracks: shuffled, totalDuration} = weeklyShuffle(
+		autoTracks,
+		rotationStartUnix,
+		Date.now(),
+		viewSeed
+	)
+	const snap = playbackState(shuffled, totalDuration, rotationStartUnix, Date.now())
+	if (!snap || snap.currentTrack.id === deck.playlist_track) return false
+
+	log.log('advance_to_schedule', {deckId, from: deck.playlist_track, to: snap.currentTrack.id})
+	await playTrack(deckId, snap.currentTrack.id, 'track_completed', 'auto_next')
+	const d = getDeck(deckId)
+	if (d) {
+		d.auto_radio_drifted = false
+		d.auto_radio_synced_at = Date.now()
+	}
+	await seekToAutoRadioOffset(deckId, shuffled, totalDuration, rotationStartUnix)
+	return true
 }
 
 if (typeof document !== 'undefined') {

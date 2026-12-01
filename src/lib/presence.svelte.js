@@ -67,13 +67,18 @@ function updateChannelPresence(slug, ch) {
 function _ensureChannel(slug) {
 	if (channelMap.has(slug)) return channelMap.get(slug)
 	initChannelPresence(slug)
+	/** @type {{ch: any, refCount: number, watchCount: number, payload: Record<string, string> | null}} */
+	const entry = {ch: null, refCount: 0, watchCount: 0, payload: null}
 	const ch = sdk.supabase
 		.channel(`presence:channel:${slug}`)
 		.on('presence', {event: 'sync'}, () => updateChannelPresence(slug, ch))
 		.on('presence', {event: 'join'}, () => updateChannelPresence(slug, ch))
 		.on('presence', {event: 'leave'}, () => updateChannelPresence(slug, ch))
-		.subscribe()
-	const entry = {ch, refCount: 0, watchCount: 0}
+		// A reconnect (a backgrounded tab drops its socket) rejoins without our presence.
+		.subscribe((/** @type {string} */ status) => {
+			if (status === 'SUBSCRIBED' && entry.payload) ch.track(entry.payload).catch(() => {})
+		})
+	entry.ch = ch
 	channelMap.set(slug, entry)
 	return entry
 }
@@ -131,13 +136,14 @@ export async function untrackAppPresence() {
  * Internal: track self on presence:channel:<slug>.
  * Refcounted — multiple callers share one connection.
  * @param {string} slug
- * @param {'broadcast' | 'auto-radio'} mode
+ * @param {'broadcast' | 'auto-radio' | 'host'} mode
  * @param {string} uri
  */
 function _trackChannelPresence(slug, mode, uri) {
 	const entry = _ensureChannel(slug)
 	entry.refCount++
-	entry.ch.track({joined_at: new Date().toISOString(), mode, uri}).catch(() => {})
+	entry.payload = {joined_at: new Date().toISOString(), mode, uri}
+	entry.ch.track(entry.payload).catch(() => {})
 }
 
 /** @param {string} slug */
@@ -145,7 +151,10 @@ async function _untrackChannelPresence(slug) {
 	const entry = channelMap.get(slug)
 	if (!entry || entry.refCount === 0) return
 	entry.refCount--
-	if (entry.refCount === 0) await entry.ch.untrack()
+	if (entry.refCount === 0) {
+		entry.payload = null
+		await entry.ch.untrack()
+	}
 	_maybeCleanup(slug)
 }
 
@@ -154,6 +163,12 @@ async function _untrackChannelPresence(slug) {
 /** @param {string} slug */
 export function trackBroadcastPresence(slug) {
 	_trackChannelPresence(slug, 'broadcast', `@${slug}`)
+}
+
+/** The broadcaster's own tab: present on the channel, not one of its listeners.
+ *  @param {string} slug */
+export function trackHostPresence(slug) {
+	_trackChannelPresence(slug, 'host', `@${slug}`)
 }
 
 /**

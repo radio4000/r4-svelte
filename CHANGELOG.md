@@ -1,5 +1,10 @@
 # Changelog
 
+## December 2026
+
+- #Player Auto-radio stays on the clock in a background tab, instead of falling a little further behind with every track until you looked
+- #Broadcast Listener counts leave out the broadcaster, count a multi-deck broadcast once, and keep listeners whose connection dropped and came back
+
 ## November 2026
 
 - #Explore Paging, filtering and search keep showing the matching channels without loading the whole directory upfront

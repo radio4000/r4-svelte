@@ -47,6 +47,8 @@ Drift is computed continuously in `player.svelte` while playing:
 - Broadcast drift: compare current playback to `calculateSeekTime(...)` from `broadcast-utils.js`.
 - Both use a `2s` tolerance.
 
+When a track ends, `advanceAutoRadio` plays what the clock has on now, at its offset, instead of the next track in the queue. Each switch takes a second or two the schedule doesn't count, so following the queue fell further behind per track. If the track ended before its slot did, the queue advances as usual.
+
 Drift is detected only by this comparison — range seek and other UI controls do not set `auto_radio_drifted` directly.
 
 `resyncAutoRadio` applies the stored view (`processViewTracks`) before recomputing the deterministic shuffle, so filtered/tag/search auto-radio resyncs correctly.
@@ -66,7 +68,7 @@ Auto-radio uses these `Deck` fields:
 
 - `player/auto-radio.ts` — pure functions: `weeklyShuffle`, `playbackState`, `toAutoTracks`, `epochFromTracks`, `hashString`, `AutoRadio` class
 - `player/auto-radio.test.ts` — determinism, viewSeed, epochFromTracks, hashString tests
-- `player/auto-radio-actions.ts` — `joinAutoRadio`, `resyncAutoRadio`, `leaveAutoRadio`, `rejoinAutoRadio`
+- `player/auto-radio-actions.ts` — `joinAutoRadio`, `advanceAutoRadio`, `resyncAutoRadio`, `leaveAutoRadio`, `rejoinAutoRadio`
 - `components/auto-radio-button.svelte` — shared infinity auto button UI across headers/pages/search
 - `components/player.svelte` — computed drift detection
 - `broadcast-utils.js` — `calculateSeekTime` (speed-aware expected position for listeners)

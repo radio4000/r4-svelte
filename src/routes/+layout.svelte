@@ -94,15 +94,17 @@
 		compactListeningDeckIds.length > 0 &&
 			compactListeningDeckIds.every((id) => !appState.decks[id]?.listening_drifted)
 	)
+	// Presence is one entry per tab, so count each broadcast once, however many decks it fills.
 	let compactListenPresenceCount = $derived.by(() => {
-		let total = 0
+		/** @type {string[]} */
+		const slugs = []
 		for (const id of compactListeningDeckIds) {
 			const channelId = appState.decks[id]?.listening_to_channel_id
-			if (!channelId) continue
-			const slug = channelsCollection.state.get(channelId)?.slug
-			if (!slug) continue
-			total += channelPresence[slug]?.broadcast ?? 0
+			const slug = channelId && channelsCollection.state.get(channelId)?.slug
+			if (slug && !slugs.includes(slug)) slugs.push(slug)
 		}
+		let total = 0
+		for (const slug of slugs) total += channelPresence[slug]?.broadcast ?? 0
 		return total
 	})
 
