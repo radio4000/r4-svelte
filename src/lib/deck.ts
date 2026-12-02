@@ -106,6 +106,14 @@ export function sortedDeckIds(decks: Record<number, Deck>): number[] {
 		.sort((a, b) => a - b)
 }
 
+/** The first local (non-listener) deck playing a track: where a broadcast resumes after a reload. */
+export function playingLocalDeckId(decks: Record<number, Deck>): number | undefined {
+	return sortedDeckIds(decks).find((id) => {
+		const d = decks[id]
+		return Boolean(!d.listening_to_channel_id && d.is_playing && d.playlist_track)
+	})
+}
+
 /** Deck IDs currently listening to a broadcast, sorted ascending. */
 export function sortedListeningDeckIds(decks: Record<number, Deck>): number[] {
 	return deckValues(decks)

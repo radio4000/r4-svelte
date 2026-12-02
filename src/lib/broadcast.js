@@ -33,7 +33,12 @@ import {channelsCollection} from '#lib/collections/channels.js'
 import {tracksCollection} from '#lib/collections/tracks.js'
 import {loadChannelTracks, loadTrack} from '#lib/player/channel-tracks.js'
 import {isDbId} from '#lib/utils.js'
-import {sortedDeckIds, sortedListeningDeckIds, isBroadcasting} from '#lib/deck.js'
+import {
+	sortedDeckIds,
+	sortedListeningDeckIds,
+	isBroadcasting,
+	playingLocalDeckId
+} from '#lib/deck.js'
 import {
 	calculateSeekTime,
 	DRIFT_TOLERANCE_SECONDS,
@@ -1019,7 +1024,7 @@ if (typeof window !== 'undefined') {
 		const channelId = deck?.broadcasting_channel_id
 		const session = channelId && sessions.get(channelId)
 		if (!deck || !channelId || !session || !accessToken) return
-		sessionStorage.setItem(RESUME_KEY, JSON.stringify({channelId, deckId: deck.id, session}))
+		sessionStorage.setItem(RESUME_KEY, JSON.stringify({channelId, session}))
 		const match = `channel_id=eq.${channelId}&created_at=eq.${encodeURIComponent(session)}`
 		fetch(`${SUPABASE_URL}/rest/v1/broadcast?${match}`, {
 			method: 'PATCH',
@@ -1038,25 +1043,23 @@ if (typeof window !== 'undefined') {
 
 	const saved = sessionStorage.getItem(RESUME_KEY)
 	sessionStorage.removeItem(RESUME_KEY)
-	/** @type {{channelId: string, deckId: number, session?: string} | null} */
+	/** @type {{channelId: string, session?: string} | null} */
 	const resume = saved ? JSON.parse(saved) : null
 	if (resume?.session) {
 		let resumed = false
+		// The session belongs to the broadcast, not a deck: any local deck that plays resumes it.
 		const stop = watch(
-			() => {
-				const deck = appState.decks[resume.deckId]
-				return Boolean(
-					deck?.is_playing && deck.playlist_track && appState.channels?.includes(resume.channelId)
-				)
-			},
-			async (ready) => {
-				if (!ready || resumed) return
+			() =>
+				appState.channels?.includes(resume.channelId)
+					? playingLocalDeckId(appState.decks)
+					: undefined,
+			async (deckId) => {
+				if (deckId === undefined || resumed) return
 				resumed = true
 				queueMicrotask(() => stop())
 				// Only the same session resumes. Stopped, swept or replaced by another window's
 				// broadcast: don't start a new one unasked.
 				const {channelId, session} = resume
-				if (!appState.decks[resume.deckId]) return
 				const live = await refreshBroadcast(
 					sdk.supabase,
 					broadcastRow(channelId),
@@ -1065,7 +1068,7 @@ if (typeof window !== 'undefined') {
 					log.warn('resume_failed', {error: /** @type {Error} */ (error).message})
 					return false
 				})
-				const deck = appState.decks[resume.deckId]
+				const deck = appState.decks[playingLocalDeckId(appState.decks) ?? deckId]
 				if (!live || !deck) return
 				log.log(`resume_after_reload @${label(channelId)}`)
 				sessions.set(channelId, /** @type {string} */ (session))

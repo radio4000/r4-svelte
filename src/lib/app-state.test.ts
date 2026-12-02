@@ -10,8 +10,10 @@ vi.hoisted(() => {
 })
 
 import {
+	appState,
 	createDefaultDeck,
 	defaultAppState,
+	removeDeck,
 	normalizeLoadedDeck,
 	serializeAppStateForStorage,
 	serializeQueuesForStorage
@@ -121,5 +123,37 @@ describe('app state persistence', () => {
 		expect(deck.media_current_time).toBeUndefined()
 		expect(deck.media_duration).toBeUndefined()
 		expect(deck.ms_listened).toBeUndefined()
+	})
+})
+
+describe('removeDeck', () => {
+	const onAir = 'channel-1'
+	function setDecks(...decks: Partial<ReturnType<typeof createDefaultDeck>>[]) {
+		appState.decks = Object.fromEntries(
+			decks.map((d, i) => [i + 1, {...createDefaultDeck(i + 1), ...d}])
+		)
+		appState.active_deck_id = 1
+	}
+
+	test('closing the deck that went live keeps the broadcast on the next local deck', () => {
+		setDecks({broadcasting_channel_id: onAir}, {listening_to_channel_id: 'other'}, {}, {})
+		removeDeck(1)
+		expect(appState.decks[2].broadcasting_channel_id).toBeUndefined()
+		expect(appState.decks[3].broadcasting_channel_id).toBe(onAir)
+		removeDeck(3)
+		expect(appState.decks[4].broadcasting_channel_id).toBe(onAir)
+	})
+
+	test('closing the last local deck leaves nothing on air', () => {
+		setDecks({broadcasting_channel_id: onAir}, {listening_to_channel_id: 'other'})
+		removeDeck(1)
+		expect(appState.decks[2].broadcasting_channel_id).toBeUndefined()
+	})
+
+	test('closing another deck leaves the broadcast where it is', () => {
+		setDecks({}, {broadcasting_channel_id: onAir}, {})
+		removeDeck(1)
+		expect(appState.decks[2].broadcasting_channel_id).toBe(onAir)
+		expect(appState.decks[3].broadcasting_channel_id).toBeUndefined()
 	})
 })
