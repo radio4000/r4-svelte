@@ -56,8 +56,15 @@
 		void now
 		return decks.map((deck) => {
 			const track = deck?.track_id ? tracksById.get(deck.track_id) : undefined
+			// Saved in the broadcasting channel: the title opens it there. Anything else
+			// (another channel's track, an unsaved one found via Discogs) stays plain text.
+			const href =
+				track?.id && track.slug === channel.slug
+					? resolve('/[slug]/tracks/[tid]/(tabs)', {slug: channel.slug, tid: track.id})
+					: undefined
 			return {
 				title: track?.title ?? deck?.track_title,
+				href,
 				playing: deck?.is_playing ?? true,
 				position: deck ? calculateSeekTime(deck, {duration: track?.duration}) : undefined
 			}
@@ -91,7 +98,11 @@
 		{#each rows as row, i (i)}
 			<li data-playing={row.playing}>
 				<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
-				<span class="title">{row.title ?? m.broadcast_card_between_tracks()}</span>
+				{#if row.href && row.title}
+					<a class="title" href={row.href}>{row.title}</a>
+				{:else}
+					<span class="title">{row.title ?? m.broadcast_card_between_tracks()}</span>
+				{/if}
 				{#if row.position != null}<time>{formatDuration(row.position)}</time>{/if}
 			</li>
 		{/each}
@@ -194,6 +205,16 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
+		}
+
+		a.title {
+			color: inherit;
+			text-decoration: none;
+
+			&:hover,
+			&:focus-visible {
+				text-decoration: underline;
+			}
 		}
 
 		time {
