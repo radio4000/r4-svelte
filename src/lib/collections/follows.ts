@@ -1,7 +1,7 @@
 import {createCollection} from '@tanstack/svelte-db'
 import {queryCollectionOptions} from '@tanstack/query-db-collection'
 import {sdk} from '@radio4000/sdk'
-import {appState} from '#lib/app-state.svelte.js'
+import {appState, authStatus} from '#lib/app-state.svelte.js'
 import {queryClient} from './query-client'
 import {logger} from '#lib/logger.js'
 
@@ -60,6 +60,8 @@ export async function loadUserFollows() {
 		queryClient.removeQueries({queryKey: ['follows'], exact: true})
 	} catch (error) {
 		log.warn('load_user_follows_failed', {userChannelId, error})
+	} finally {
+		authStatus.followsChecked = true
 	}
 }
 

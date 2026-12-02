@@ -20,15 +20,15 @@
 
 The homepage is one column of sections, top to bottom:
 
-- **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your top tags (the description's #tags first); a tag plays your tracks with it. A dismissible checklist follows until the channel has a track, a follow and an image.
+- **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your top tags (the description's #tags first); a tag plays your tracks with it. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
+- **Latest tracks**: from the channels you follow, else from everyone.
 - **Live now**: channels broadcasting, the ones you follow first.
 - **Channels you follow**, minus the live ones.
-- **Latest tracks**: from the channels you follow, else from everyone.
 - **Featured channels**: a daily pick from the quality pool (12, or 20 for visitors).
 
 Visitors also get popular tags in the header (one row that scrolls sideways), network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
 
-The page holds still while it loads. Your channel, live, following and the checklist come and go with their data, so until all of those are in one skeleton stands in for every section; then each section shows a skeleton the size of its content (track rows, card grid, tag chips) until its rows arrive. Signed in, the latest tracks wait for your follows instead of loading everyone's first.
+Each section loads on its own and holds still while it does. A section that is always there reserves its size with a skeleton until its rows arrive. Live and following may not show at all, so they sit below the latest tracks, where turning up pushes nothing on screen. Signed in, the latest tracks wait for your own follows (`authStatus.followsChecked`), so everyone's tracks never show first and then swap out.
 
 ### Feed
 

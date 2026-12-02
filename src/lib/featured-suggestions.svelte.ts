@@ -10,6 +10,7 @@ import type {Channel} from '#lib/types.js'
 export function getFeaturedSuggestions() {
 	let pool = $state.raw<Channel[]>([])
 	let tags = $state.raw<string[]>([])
+	let tagsLoaded = $state(false)
 
 	$effect(() => {
 		let stale = false
@@ -21,6 +22,9 @@ export function getFeaturedSuggestions() {
 				if (!stale) tags = top
 			})
 			.catch((e) => console.warn('[featured] failed to load tags', e))
+			.finally(() => {
+				if (!stale) tagsLoaded = true
+			})
 		return () => {
 			stale = true
 		}
@@ -32,6 +36,10 @@ export function getFeaturedSuggestions() {
 		},
 		get tags() {
 			return tags
+		},
+		/** The tags request is done, with or without tags */
+		get tagsLoaded() {
+			return tagsLoaded
 		}
 	}
 }

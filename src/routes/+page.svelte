@@ -1,8 +1,9 @@
 <script>
 	/**
-	 * Homepage in sections: your channel, who is live, who you follow, the latest tracks, featured channels.
-	 * Keeps still while data lands: until we know which sections show up (live, follows), one skeleton
-	 * stands in for all of them; then each section takes its place with a skeleton shaped like its content.
+	 * Homepage in sections: your channel, the latest tracks, who is live, who you follow, featured channels.
+	 * Each section loads on its own and holds still while it does: a section that is always there
+	 * reserves its size with a skeleton, and the ones that may not show (live, following) sit below
+	 * the latest tracks, so turning up never pushes what is already on screen.
 	 */
 	import {goto} from '$app/navigation'
 	import {resolve} from '$app/paths'
@@ -99,10 +100,19 @@
 		await playTrack(appState.active_deck_id, tracks[0].id, null, 'play_channel')
 	}
 
-	const showOnboarding = $derived(
-		!follows.isLoading &&
-			!!userChannel &&
-			(!userChannel.track_count || !follows.followedIds.length || !userChannel.image)
+	// The follows are in: the user's own follows have loaded and their channels with them
+	const followsLoaded = $derived(
+		authStatus.followsChecked && (follows.isReady || follows.isLoadingError)
+	)
+
+	// The checklist shows at the top when the channel lacks tracks or an image, known at once.
+	// Missing only a follow is known later, so then it shows in the feed's place, as the feed lands.
+	const onboardingOpen = $derived(!!userChannel && appState.show_onboarding_hint)
+	const onboardingTop = $derived(
+		onboardingOpen && (!userChannel?.track_count || !userChannel?.image)
+	)
+	const onboardingInFeed = $derived(
+		onboardingOpen && !onboardingTop && followsLoaded && !follows.followedIds.length
 	)
 
 	// Who is live, the channels you follow first; then the rest of who you follow
@@ -127,9 +137,10 @@
 			.toSorted()
 			.join(',')
 	)
+	// Signed in, the feed waits for your follows: otherwise everyone's tracks show, then swap out
+	const latestWaiting = $derived(isSignedIn && !followsLoaded)
 	const latestQuery = useLiveQuery((q) => {
-		// Signed in, wait for the follows: otherwise everyone's tracks load and then swap out
-		if (isSignedIn && !follows.isReady) return null
+		if (latestWaiting) return null
 		const tracks = q.from({t: tracksCollection})
 		const scoped = followedSlugs
 			? tracks.where(({t}) => inArray(t.slug, followedSlugs.split(',')))
@@ -156,14 +167,8 @@
 		pickFeatured(featuredPool, {count: featuredCount, seed: dailySeed()})
 	)
 
-	// Your channel, live, following and the checklist sit above the rest and come and go with
-	// their data, so the sections wait for it as one; a failed fetch counts as in.
+	// Signed in without a cached channel, a skeleton holds its place until we know
 	const channelKnown = $derived(!isSignedIn || !!userChannel || authStatus.channelChecked)
-	const settled = $derived(
-		channelKnown &&
-			(broadcastsQuery.isReady || broadcastsQuery.isLoadingError) &&
-			(!isSignedIn || follows.isReady || follows.isLoadingError)
-	)
 
 	// Visitors: popular tags to start listening from, and the network's size.
 	// tagsCollection is pre-aggregated and sorted by count; shuffle the top window for rotation.
@@ -197,19 +202,34 @@
 	</ul>
 {/snippet}
 
-<!-- Stands in for the sections until we know which ones show -->
-{#snippet pending(/** @type {boolean} */ withOwn)}
-	{#if withOwn}
-		<section data-own class="skeleton" aria-hidden="true">
-			<span></span>
-			<div class="skeleton-text"></div>
-		</section>
-	{/if}
-	<section aria-busy="true">
-		<header><div class="skeleton-text"></div></header>
-		{@render rowsSkeleton(LATEST_COUNT)}
-		<p role="status" class="visually-hidden">{m.common_loading()}</p>
-	</section>
+{#snippet onboarding()}
+	<aside>
+		<button
+			class="btn ghost"
+			onclick={() => (appState.show_onboarding_hint = false)}
+			aria-label={m.home_onboarding_close()}
+		>
+			<Icon icon="close" />
+		</button>
+		<ol>
+			<li>
+				<input type="checkbox" disabled checked={!!userChannel?.track_count} />
+				<a href={resolve('/[slug]/tracks', {slug: userChannel?.slug ?? ''})}
+					>{m.home_onboarding_add_track()}</a
+				>
+			</li>
+			<li>
+				<input type="checkbox" disabled checked={follows.followedIds.length > 0} />
+				<a href={resolve('channels/featured')}>{m.home_onboarding_follow_radio()}</a>
+			</li>
+			<li>
+				<input type="checkbox" disabled checked={!!userChannel?.image} />
+				<a href={resolve('/[slug]/edit', {slug: userChannel?.slug ?? ''})}
+					>{m.home_onboarding_add_image()}</a
+				>
+			</li>
+		</ol>
+	</aside>
 {/snippet}
 
 <Seo title={m.home_title({appName})} plain />
@@ -243,175 +263,148 @@
 						>#{tag}</a
 					>
 				{:else}
-					{@render chipsSkeleton()}
+					{#if !tagSuggestions.tagsLoaded}{@render chipsSkeleton()}{/if}
 				{/each}
 			</nav>
 		{/if}
 	</PageHeader>
 
 	{#if !channelKnown}
-		{@render pending(true)}
-	{:else}
-		{#if userChannel}
-			<section aria-label={m.home_your_channel()} data-own>
-				<a href={resolve('/[slug]', {slug: userChannel.slug})}>
-					<ChannelAvatar id={userChannel.image} alt={userChannel.name} />
-				</a>
-				<hgroup>
-					<h2><a href={resolve('/[slug]', {slug: userChannel.slug})}>{userChannel.name}</a></h2>
-					<p>
-						<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
-							>{m.home_dashboard_tracks()} {(userChannel.track_count ?? 0).toLocaleString()}</a
+		<section data-own class="skeleton" aria-hidden="true">
+			<span></span>
+			<div class="skeleton-text"></div>
+		</section>
+	{:else if userChannel}
+		<section aria-label={m.home_your_channel()} data-own>
+			<a href={resolve('/[slug]', {slug: userChannel.slug})}>
+				<ChannelAvatar id={userChannel.image} alt={userChannel.name} />
+			</a>
+			<hgroup>
+				<h2><a href={resolve('/[slug]', {slug: userChannel.slug})}>{userChannel.name}</a></h2>
+				<p>
+					<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
+						>{m.home_dashboard_tracks()} {(userChannel.track_count ?? 0).toLocaleString()}</a
+					>
+					{#if followerConn.ids.length}
+						· <a href={resolve('/[slug]/followers', {slug: userChannel.slug})}
+							>{m.nav_followers()} {followerConn.ids.length.toLocaleString()}</a
 						>
-						{#if followerConn.ids.length}
-							· <a href={resolve('/[slug]/followers', {slug: userChannel.slug})}
-								>{m.nav_followers()} {followerConn.ids.length.toLocaleString()}</a
-							>
-						{/if}
-					</p>
-				</hgroup>
-				<menu>
-					{#if userChannel.track_count}
+					{/if}
+				</p>
+			</hgroup>
+			<menu>
+				{#if userChannel.track_count}
+					<li>
+						<button
+							type="button"
+							class="btn"
+							aria-pressed={Boolean(ownDeck?.is_playing)}
+							onclick={() => toggleChannelPlay(userChannel)}
+						>
+							<Icon icon={ownDeck?.is_playing ? 'pause' : 'play-fill'} />
+							{ownDeck?.is_playing ? m.common_pause() : m.common_play()}
+						</button>
+					</li>
+				{/if}
+				<li><AddTrackDialog label={m.track_add_title()} /></li>
+				<li><BroadcastToggle channel={userChannel} /></li>
+			</menu>
+			{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady && !ownTracksQuery.isLoadingError}
+				<ul aria-hidden="true">{@render chipsSkeleton(true)}</ul>
+			{:else if ownTags.length}
+				<ul>
+					{#each ownTags as { value, count } (value)}
 						<li>
 							<button
 								type="button"
-								class="btn"
-								aria-pressed={Boolean(ownDeck?.is_playing)}
-								onclick={() => toggleChannelPlay(userChannel)}
+								class="btn chip"
+								onclick={() => playChannelTag(value)}
+								title={m.home_tag_play_title({value})}
 							>
-								<Icon icon={ownDeck?.is_playing ? 'pause' : 'play-fill'} />
-								{ownDeck?.is_playing ? m.common_pause() : m.common_play()}
+								#{value} <small>{count}</small>
 							</button>
 						</li>
-					{/if}
-					<li><AddTrackDialog label={m.track_add_title()} /></li>
-					<li><BroadcastToggle channel={userChannel} /></li>
-				</menu>
-				{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady}
-					<ul aria-hidden="true">{@render chipsSkeleton(true)}</ul>
-				{:else if ownTags.length}
-					<ul>
-						{#each ownTags as { value, count } (value)}
-							<li>
-								<button
-									type="button"
-									class="btn chip"
-									onclick={() => playChannelTag(value)}
-									title={m.home_tag_play_title({value})}
-								>
-									#{value} <small>{count}</small>
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
+					{/each}
+				</ul>
+			{/if}
+		</section>
+	{/if}
+
+	{#if onboardingTop}{@render onboarding()}{/if}
+
+	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest -->
+	{#if channelKnown}
+		<section>
+			<header>
+				<h2>{followedSlugs ? m.home_latest_following() : m.home_latest()}</h2>
+				<a
+					href={followedSlugs
+						? resolve('/explore/tracks/network')
+						: resolve('explore/tracks/recent')}>{m.home_see_all()}</a
+				>
+			</header>
+			{#if onboardingInFeed}{@render onboarding()}{/if}
+			{#if latestTracks.length}
+				<Tracklist
+					tracks={latestTracks}
+					showSlug
+					playContext
+					playlistTitle={followedSlugs ? m.home_latest_following() : m.home_latest()}
+				/>
+			{:else if latestWaiting || !(latestQuery.isReady || latestQuery.isLoadingError)}
+				{@render rowsSkeleton(LATEST_COUNT)}
+				<p role="status" class="visually-hidden">{m.common_loading()}</p>
+			{/if}
+		</section>
+
+		{#if liveBroadcasts.length}
+			<section>
+				<header>
+					<h2>{m.home_broadcasting()}</h2>
+					<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
+				</header>
+				<ul>
+					{#each liveBroadcasts as broadcast (broadcast.channel_id)}
+						<li><BroadcastCard {broadcast} /></li>
+					{/each}
+				</ul>
 			</section>
 		{/if}
 
-		{#if !settled}
-			{@render pending(false)}
-		{:else}
-			{#if userChannel && showOnboarding && appState.show_onboarding_hint}
-				<aside>
-					<button
-						class="btn ghost"
-						onclick={() => (appState.show_onboarding_hint = false)}
-						aria-label={m.home_onboarding_close()}
-					>
-						<Icon icon="close" />
-					</button>
-					<ol>
-						<li>
-							<input type="checkbox" disabled checked={!!userChannel.track_count} />
-							<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
-								>{m.home_onboarding_add_track()}</a
-							>
-						</li>
-						<li>
-							<input type="checkbox" disabled checked={follows.followedIds.length > 0} />
-							<a href={resolve('channels/featured')}>{m.home_onboarding_follow_radio()}</a>
-						</li>
-						<li>
-							<input type="checkbox" disabled checked={!!userChannel.image} />
-							<a href={resolve('/[slug]/edit', {slug: userChannel.slug})}
-								>{m.home_onboarding_add_image()}</a
-							>
-						</li>
-					</ol>
-				</aside>
-			{/if}
-
-			{#if liveBroadcasts.length}
-				<section>
-					<header>
-						<h2>{m.home_broadcasting()}</h2>
-						<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
-					</header>
-					<ul>
-						{#each liveBroadcasts as broadcast (broadcast.channel_id)}
-							<li><BroadcastCard {broadcast} /></li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
-			{#if userChannel && followedChannels.length}
-				<section>
-					<header>
-						<h2>{m.home_following()}</h2>
-						<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
-					</header>
-					<ul>
-						{#each followedChannels as channel (channel.id)}
-							<li><ChannelMicroCard {channel} /></li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
+		{#if userChannel && followedChannels.length}
 			<section>
 				<header>
-					<h2>{followedSlugs ? m.home_latest_following() : m.home_latest()}</h2>
-					<a
-						href={followedSlugs
-							? resolve('/explore/tracks/network')
-							: resolve('explore/tracks/recent')}>{m.home_see_all()}</a
-					>
+					<h2>{m.home_following()}</h2>
+					<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
 				</header>
-				{#if latestTracks.length}
-					<Tracklist
-						tracks={latestTracks}
-						showSlug
-						playContext
-						playlistTitle={followedSlugs ? m.home_latest_following() : m.home_latest()}
-					/>
-				{:else if !latestQuery.isReady}
-					{@render rowsSkeleton(LATEST_COUNT)}
-					<p role="status" class="visually-hidden">{m.common_loading()}</p>
-				{/if}
-			</section>
-
-			<section>
-				<header>
-					<h2>{m.home_featured()}</h2>
-					<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
-				</header>
-				{#if featuredChannels.length}
-					<ul class="grid">
-						{#each featuredChannels as channel (channel.id)}
-							<li><ChannelCard {channel} /></li>
-						{/each}
-					</ul>
-				{:else if !featuredLoaded}
-					<ul class="grid skeleton" aria-hidden="true">
-						{#each Array(featuredCount) as _, i (i)}
-							<li><span></span><span></span></li>
-						{/each}
-					</ul>
-					<p role="status" class="visually-hidden">{m.common_loading()}</p>
-				{/if}
+				<ul>
+					{#each followedChannels as channel (channel.id)}
+						<li><ChannelMicroCard {channel} /></li>
+					{/each}
+				</ul>
 			</section>
 		{/if}
+
+		<section>
+			<header>
+				<h2>{m.home_featured()}</h2>
+				<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
+			</header>
+			{#if featuredChannels.length}
+				<ul class="grid">
+					{#each featuredChannels as channel (channel.id)}
+						<li><ChannelCard {channel} /></li>
+					{/each}
+				</ul>
+			{:else if !featuredLoaded}
+				<ul class="grid skeleton" aria-hidden="true">
+					{#each Array(featuredCount) as _, i (i)}
+						<li><span></span><span></span></li>
+					{/each}
+				</ul>
+				<p role="status" class="visually-hidden">{m.common_loading()}</p>
+			{/if}
+		</section>
 	{/if}
 
 	{#if !isSignedIn}
@@ -564,7 +557,7 @@
 		background: var(--skeleton);
 	}
 
-	/* A track row: 3.5rem and the list's 2px gap */
+	/* A track row: 3.5rem inside a 1px border, then the list's 2px gap */
 	.list.skeleton {
 		margin: 0;
 		padding: 0;
@@ -575,7 +568,7 @@
 			align-items: center;
 			gap: var(--space-2);
 			box-sizing: border-box;
-			height: 3.5rem;
+			height: calc(3.5rem + 2px);
 			margin-bottom: 2px;
 			padding-inline: 0.5rem;
 			border: 1px solid var(--color-interface-border);
@@ -614,8 +607,9 @@
 			background: var(--skeleton);
 		}
 
+		/* name, slug, description and footer: the average real card */
 		> span:last-child {
-			height: 8rem;
+			height: 12.5rem;
 		}
 	}
 
@@ -681,6 +675,11 @@
 				'actions actions'
 				'tags tags';
 		}
+	}
+
+	/* The checklist in the feed's place */
+	section > aside {
+		margin: 0 0 var(--space-2);
 	}
 
 	aside {
