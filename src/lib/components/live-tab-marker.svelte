@@ -12,7 +12,7 @@
 	/** @type {Promise<string> | undefined} */
 	let liveIcon
 
-	/** The favicon with a small red dot in its bottom-right corner. */
+	/** The favicon with a small red dot in its top-right corner. */
 	function drawLiveIcon(/** @type {string} */ src) {
 		return new Promise((resolve, reject) => {
 			const img = new Image()
@@ -26,14 +26,15 @@
 				// A small dot in the corner, ringed in the icon's own background so it stays off the logo.
 				const r = size / 8
 				const ring = size / 32
-				const c = size - r - ring
-				const [red, green, blue] = ctx.getImageData(size - 2, size - 2, 1, 1).data
+				const x = size - r - ring
+				const y = r + ring
+				const [red, green, blue] = ctx.getImageData(size - 2, 1, 1, 1).data
 				ctx.beginPath()
-				ctx.arc(c, c, r + ring, 0, Math.PI * 2)
+				ctx.arc(x, y, r + ring, 0, Math.PI * 2)
 				ctx.fillStyle = `rgb(${red} ${green} ${blue})`
 				ctx.fill()
 				ctx.beginPath()
-				ctx.arc(c, c, r, 0, Math.PI * 2)
+				ctx.arc(x, y, r, 0, Math.PI * 2)
 				ctx.fillStyle = '#ff2d2d'
 				ctx.fill()
 				resolve(canvas.toDataURL('image/png'))
