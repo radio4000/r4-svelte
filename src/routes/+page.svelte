@@ -761,11 +761,11 @@
 		}
 	}
 
-	/* One broadcast card's height (8.2rem), whether loading, empty or live, so nothing below moves.
-	   A card with several decks is a line taller per extra deck. */
+	/* One broadcast card's height (9.8rem, the same for any deck count), whether loading, empty or live,
+	   so nothing below moves */
 	[data-live] > ul,
 	.live-empty {
-		min-height: 8.25rem;
+		min-height: 9.8rem;
 	}
 
 	.live-empty {

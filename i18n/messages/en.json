@@ -213,6 +213,7 @@
 	"broadcast_card_listening": "Listening",
 	"broadcast_card_live_hours": "for {hours} h {minutes} min",
 	"broadcast_card_live_minutes": "for {count} min",
+	"broadcast_card_more_decks": "+{count} more",
 	"broadcast_exit_aria": "Exit broadcast view",
 	"broadcast_listener_warning": "You can still listen, but listeners won't hear this track.",
 	"broadcast_live_elsewhere": "Live elsewhere",
