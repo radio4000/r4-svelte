@@ -217,6 +217,7 @@
 	"broadcast_exit_aria": "Exit broadcast view",
 	"broadcast_listener_warning": "You can still listen, but listeners won't hear this track.",
 	"broadcast_live_elsewhere": "Live elsewhere",
+	"broadcast_live_elsewhere_short": "Live",
 	"broadcast_login_prompt": "Login to start broadcasting",
 	"broadcast_requires_track": "You need to be playing a track to start broadcasting. Play something.",
 	"broadcast_start_button": "Start broadcast",

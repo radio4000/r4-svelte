@@ -97,7 +97,11 @@
 		>
 			{#snippet trigger()}
 				<Icon icon="signal" />
-				<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
+				<span class="btn-label"
+					><span class="label-long">{m.broadcast_live_elsewhere()}</span><span class="label-short"
+						>{m.broadcast_live_elsewhere_short()}</span
+					></span
+				>
 				{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
 			{/snippet}
 			<menu class="nav-vertical">
@@ -139,6 +143,11 @@
 	}
 
 	.live-elsewhere-menu.live-elsewhere-compact {
+		display: none;
+	}
+
+	/* The short label is for the bottom bar (see layout-header) */
+	.label-short {
 		display: none;
 	}
 

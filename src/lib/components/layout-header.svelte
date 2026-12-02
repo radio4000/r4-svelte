@@ -390,6 +390,14 @@
 			justify-content: flex-start;
 		}
 
+		/* "Live elsewhere" won't fit a bar item; the tooltip still says it in full */
+		nav :global(.btn.live-elsewhere .label-long) {
+			display: none;
+		}
+		nav :global(.btn.live-elsewhere .label-short) {
+			display: inline;
+		}
+
 		/* Active menu item keeps same style on mobile */
 		nav :global(.btn.active) {
 			color: inherit;
