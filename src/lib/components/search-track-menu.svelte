@@ -1,5 +1,12 @@
 <script>
-	import {addToPlaylist, joinAutoRadio, loadDeckView, playTrack, setPlaylist} from '#lib/api.js'
+	import {
+		addToPlaylist,
+		joinAutoRadio,
+		loadDeckView,
+		playTrack,
+		playTracksInNewDeck,
+		setPlaylist
+	} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {toAutoTracks, hasAutoRadioCoverage} from '#lib/player/auto-radio.js'
 	import ButtonFeedback from '#lib/components/button-feedback.svelte'
@@ -38,15 +45,18 @@
 </script>
 
 <menu class="search-track-menu">
-	<ButtonFeedback onclick={playSearchResults}>
+	<ButtonFeedback
+		onclick={playSearchResults}
+		title={m.tracks_play_filtered({count: tracks.length})}
+	>
 		{#snippet successChildren()}<Icon icon="play-fill" />
 			{m.search_playing({count: tracks.length})}{/snippet}
-		<Icon icon="play-fill" />{m.search_play_all()}
+		<Icon icon="play-fill" />{m.common_play()}
 	</ButtonFeedback>
-	<ButtonFeedback onclick={queueSearchResults}>
+	<ButtonFeedback onclick={queueSearchResults} title={m.track_add_to_queue()}>
 		{#snippet successChildren()}<Icon icon="unordered-list" />
 			{m.search_queued({count: tracks.length})}{/snippet}
-		<Icon icon="unordered-list" />{m.search_queue_all()}
+		<Icon icon="unordered-list" />{m.common_queue()}
 	</ButtonFeedback>
 	{#if canShowAutoRadio}
 		<AutoRadioButton
@@ -57,6 +67,17 @@
 			onclick={() => joinAutoRadio(appState.active_deck_id, autoRadioTracks, view)}
 		/>
 	{/if}
+	<button
+		type="button"
+		title={m.common_new_deck_title()}
+		onclick={() =>
+			playTracksInNewDeck(
+				tracks.map((t) => t.id),
+				{view, title}
+			)}
+	>
+		<Icon icon="sidebar-fill-right" />{m.common_new_deck()}
+	</button>
 </menu>
 
 <style>

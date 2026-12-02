@@ -17,10 +17,12 @@ import {
 	loadDeckView,
 	pause,
 	playChannel,
-	playTrack
+	playTrack,
+	setPlaylist
 } from '#lib/player/playback.js'
 
 import type {Channel, ChannelRef, Deck, PlayEndReason} from '#lib/types.js'
+import type {View} from '#lib/views.js'
 
 const log = logger.ns('api').seal()
 
@@ -129,6 +131,18 @@ export async function playTrackInNewDeck(trackId: string, slug?: string) {
 export async function playChannelInNewDeck(channel: ChannelRef) {
 	const {deck, cue} = openNewDeck()
 	await playChannel(deck.id, channel, undefined, {cue})
+}
+
+/** Play a list of tracks (a filtered view, search results) in a fresh deck rather than the active one. */
+export async function playTracksInNewDeck(
+	trackIds: string[],
+	{view, title}: {view?: View; title?: string} = {}
+) {
+	if (!trackIds.length) return
+	const {deck, cue} = openNewDeck()
+	if (view) loadDeckView(deck.id, view, trackIds, {title})
+	else setPlaylist(deck.id, trackIds, {title})
+	await playTrack(deck.id, trackIds[0], null, 'play_search', {cue})
 }
 
 /** Play channel starting from random track with shuffle enabled */

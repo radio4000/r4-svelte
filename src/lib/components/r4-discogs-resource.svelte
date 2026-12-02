@@ -356,7 +356,7 @@
 					<button type="button" title={m.discogs_play_release()} onclick={handlePlayRelease}>
 						<Icon icon="play-fill" size={14} />
 					</button>
-					<button type="button" title={m.discogs_play_next()} onclick={handlePlayNext}>
+					<button type="button" title={m.track_play_next()} onclick={handlePlayNext}>
 						<Icon icon="next-fill" size={14} />
 					</button>
 				</menu>

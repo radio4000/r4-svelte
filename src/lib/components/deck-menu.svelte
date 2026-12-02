@@ -99,9 +99,9 @@
 <menu class="nav-vertical">
 	{#if compact && track}
 		{#if trackHref}
-			<a href={trackHref} onclick={() => closeMenu?.()}>
+			<a href={trackHref} title={m.track_go_to()} onclick={() => closeMenu?.()}>
 				<Icon icon="circle-info" />
-				{m.track_go_to()}
+				{m.common_open()}
 			</a>
 			<button type="button" onclick={shareTrack}>
 				<Icon icon="share" />
@@ -109,9 +109,9 @@
 			</button>
 		{/if}
 		{#if !appState.embed_mode}
-			<button type="button" onclick={addToRadio}>
+			<button type="button" title={m.track_add_to_radio()} onclick={addToRadio}>
 				<Icon icon="add" />
-				{m.track_add_to_radio()}
+				{m.common_add()}
 			</button>
 		{/if}
 		{#if canEditTrack}
@@ -150,9 +150,14 @@
 	{/if}
 
 	{#if !compact}
-		<button class:active={isFullscreen} onclick={toggleFullscreen} data-no-close>
+		<button
+			class:active={isFullscreen}
+			title={isFullscreen ? m.player_exit_full_screen() : undefined}
+			onclick={toggleFullscreen}
+			data-no-close
+		>
 			<Icon icon="fullscreen-alt" />
-			{isFullscreen ? 'Exit full screen' : 'Full screen'}
+			{m.common_full_screen()}
 		</button>
 	{/if}
 
@@ -165,23 +170,26 @@
 
 	{#if deck?.auto_radio}
 		<button
+			class="active"
+			title={m.auto_radio_leave()}
 			onclick={() => {
 				leaveAutoRadio(deckId)
 				closeMenu?.()
 			}}
 		>
 			<Icon icon="infinite" />
-			{m.auto_radio_leave()}
+			{m.common_auto()}
 		</button>
 	{:else if autoRadioAvailable && !isListeningToBroadcast}
 		<button
+			title={m.auto_radio_join()}
 			onclick={() => {
 				rejoinAutoRadio(deckId)
 				closeMenu?.()
 			}}
 		>
 			<Icon icon="infinite" />
-			{m.auto_radio_join()}
+			{m.common_auto()}
 		</button>
 	{/if}
 

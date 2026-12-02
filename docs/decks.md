@@ -24,7 +24,9 @@ Four booleans on the `Deck` type. `compact`/`expanded` are mutually exclusive. T
 
 Deck ID 1 (the default) is hidden until it has queued tracks or an active track. Additional decks are always visible once created.
 
-"New deck" (`playChannelInNewDeck`, `playTrackInNewDeck`) plays when no deck has a track loaded; otherwise it comes `cued`: loaded, silent. Automatic starts (next after a track ends, error skip, broadcast sync) leave it silent. Play, Next, Previous, picking a track or seeking clears the cue, as does the media starting by any other route. Rules and tests in `player/cue.ts`.
+"New deck" (`playChannelInNewDeck`, `playTrackInNewDeck`, `playTracksInNewDeck` for a list) plays when no deck has a track loaded; otherwise it comes `cued`: loaded, silent. Automatic starts (next after a track ends, error skip, broadcast sync) leave it silent. Play, Next, Previous, picking a track or seeking clears the cue, as does the media starting by any other route. Rules and tests in `player/cue.ts`.
+
+Track lists (a channel's filtered tracks, search results, mentions) offer Play, Queue and New deck on the whole list, plus Auto where auto radio can cover it.
 
 ## Mobile layout behavior
 
