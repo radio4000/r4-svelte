@@ -28,9 +28,18 @@ Generated from four base colors in `variables.css` and `color-scales.css`.
 
 Interface surfaces use neutral background colors:
 
-- `--color-interface` (default `color-mix(in oklch, var(--gray-1) 25%, var(--gray-2) 75%)`) for main panels (site nav, decks)
-- `--color-interface-elevated` (default `var(--gray-2)`) for raised UI (dialogs, popovers, tooltip)
-- `--color-interface-border` (default `var(--gray-6)`) for matching borders
+- `--color-interface` for main panels (site nav, decks)
+- `--color-interface-elevated` for raised UI (dialogs, popovers, tooltip)
+- `--color-interface-border` for matching borders
+
+Two tones sit on the page, both clearly off `--gray-1` in light and dark:
+
+- `--color-card` (`-hover`) for every card: channel, live, track rows, homepage sections
+- `--color-control` (`-hover`), one step stronger, for interface elements: buttons (via `--button-bg`), inputs, selects, chips, tags
+
+Muted text on controls (placeholders, chip counts) uses `--gray-10`, which keeps 4.5:1 on both tones.
+
+Values live in `variables.css`.
 
 ## Typography
 

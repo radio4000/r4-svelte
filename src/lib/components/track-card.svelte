@@ -523,11 +523,11 @@
 	/* Keyboard-current row (roving tabindex) — same weight as :hover/.active,
 	   distinguished from them by the accent border instead of a gray one. */
 	.selected {
-		background: var(--gray-3);
+		background: var(--color-card-hover);
 		border-color: var(--accent-7);
-		--tag-bg: var(--gray-4);
-		--tag-bg-hover: var(--gray-5);
-		--tag-bg-active: var(--gray-6);
+		--tag-bg: var(--color-control-hover);
+		--tag-bg-hover: light-dark(var(--gray-6), var(--gray-7));
+		--tag-bg-active: light-dark(var(--gray-6), var(--gray-7));
 	}
 
 	h3 + p {
@@ -575,7 +575,7 @@
 	article {
 		display: flex;
 		align-items: center;
-		background: var(--color-interface-elevated);
+		background: var(--color-card);
 		border: 1px solid var(--color-interface-border);
 		border-radius: var(--border-radius);
 		transition:
@@ -587,7 +587,7 @@
 		@media (hover: hover) and (pointer: fine) {
 			:global(.list > li:hover) &,
 			:global(.list > div:hover) & {
-				background: var(--gray-3);
+				background: var(--color-card-hover);
 				border-color: var(--color-control-border-hover);
 			}
 		}
@@ -622,7 +622,7 @@
 		margin: 0.5rem 0;
 		border: 1px solid var(--color-interface-border);
 		border-radius: var(--border-radius);
-		background: var(--color-interface-elevated);
+		background: var(--color-card);
 	}
 
 	.delete-track-preview .card {

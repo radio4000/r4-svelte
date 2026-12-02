@@ -177,7 +177,7 @@
 		display: flex;
 		flex-flow: column nowrap;
 		gap: var(--space-1);
-		background: var(--color-interface-elevated);
+		background: var(--color-card);
 		border: 1px solid var(--color-interface-border);
 		border-radius: var(--border-radius);
 		padding: 0;
@@ -189,7 +189,7 @@
 
 		@media (hover: hover) and (pointer: fine) {
 			&:hover {
-				background: var(--gray-3);
+				background: var(--color-card-hover);
 				border-color: var(--color-control-border-hover);
 				--tag-bg: var(--accent-4);
 				--tag-bg-hover: var(--accent-5);
@@ -200,7 +200,7 @@
 
 		&:focus,
 		&:focus-within {
-			background: var(--gray-3);
+			background: var(--color-card-hover);
 			border-color: var(--accent-7);
 			outline: none;
 			--tag-bg: var(--accent-4);
@@ -224,13 +224,13 @@
 
 		&.playing:focus,
 		&.playing:focus-within {
-			background: var(--gray-3);
+			background: var(--color-card-hover);
 			border-color: var(--color-control-border-hover);
 		}
 
 		@media (hover: hover) and (pointer: fine) {
 			&.playing:hover {
-				background: var(--gray-3);
+				background: var(--color-card-hover);
 				border-color: var(--color-control-border-hover);
 			}
 		}

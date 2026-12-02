@@ -57,7 +57,7 @@
 		font: inherit;
 		font-stretch: 90%;
 		color: var(--tag-color, inherit);
-		background: var(--tag-bg, var(--gray-2));
+		background: var(--tag-bg, var(--color-control));
 		white-space: nowrap;
 		transition:
 			background 0.15s,
@@ -83,21 +83,21 @@
 	@media (hover: hover) and (pointer: fine) {
 		a:hover,
 		button:hover {
-			background: var(--tag-bg-hover, var(--gray-3));
+			background: var(--tag-bg-hover, var(--color-control-hover));
 			text-decoration: none;
 		}
 	}
 
 	a:active,
 	button:active {
-		background: var(--tag-bg-active, var(--gray-4));
+		background: var(--tag-bg-active, var(--color-control-hover));
 		text-decoration: underline;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		a.playing:hover,
 		button.playing:hover {
-			background: var(--tag-bg-hover, var(--gray-3));
+			background: var(--tag-bg-hover, var(--color-control-hover));
 		}
 	}
 

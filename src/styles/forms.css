@@ -36,7 +36,7 @@ input[type='text'],
 input[type='url'] {
 	min-height: 2.25rem;
 	padding: 0 0.625rem;
-	background: var(--color-interface-elevated);
+	background: var(--color-control);
 	color: var(--gray-12);
 	border-radius: var(--border-radius);
 	border: 1px solid var(--color-control-border);
@@ -52,6 +52,12 @@ input[type='url'] {
 	&:focus {
 		outline: 2px solid var(--accent-9);
 		outline-offset: -2px;
+	}
+
+	/* The browser default grey is under 4.5:1 on --color-control */
+	&::placeholder {
+		color: var(--gray-10);
+		opacity: 1;
 	}
 }
 

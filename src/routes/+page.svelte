@@ -587,7 +587,7 @@
 		@media (hover: hover) and (pointer: fine) {
 			> button:hover,
 			> a:not(.chip-label):hover {
-				background: var(--gray-5);
+				background: var(--color-control-hover);
 				color: inherit;
 			}
 
@@ -712,7 +712,7 @@
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-3);
 		border-radius: var(--border-radius);
-		background: light-dark(var(--gray-1), var(--gray-2));
+		background: var(--color-card);
 
 		> a {
 			grid-area: avatar;
@@ -821,7 +821,7 @@
 		position: relative;
 		padding: var(--space-3);
 		border-radius: var(--border-radius);
-		background: var(--gray-2);
+		background: var(--color-card);
 
 		> button {
 			position: absolute;

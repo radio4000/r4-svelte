@@ -50,7 +50,7 @@
 		border-radius: var(--border-radius);
 		color: inherit;
 		text-decoration: none;
-		background: var(--color-interface-elevated);
+		background: var(--color-card);
 		border: 1px solid var(--color-interface-border);
 		transition:
 			background 0.15s,
@@ -61,13 +61,13 @@
 	   hover/selected treatment, so without this it just looks like part of the
 	   row instead of its own clickable channel link. */
 	a.channel-micro-card:focus-visible {
-		background: var(--gray-4);
+		background: var(--color-card-hover);
 		border-color: var(--color-control-border-hover);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		a.channel-micro-card:hover {
-			background: var(--gray-4);
+			background: var(--color-card-hover);
 			border-color: var(--color-control-border-hover);
 		}
 	}

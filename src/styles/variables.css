@@ -51,6 +51,15 @@
 	--color-interface-elevated: light-dark(var(--gray-2), var(--gray-4));
 	--color-interface-border: light-dark(var(--gray-4), var(--gray-6));
 	--color-control-border: var(--color-interface-border);
+	/* Two background tones, one step apart, both clearly off the page (--gray-1):
+	   --color-card for every card (channel, live, track rows, homepage sections),
+	   --color-control, stronger, for interface elements on top of it (buttons,
+	   inputs, selects, chips, tags). Dark gets the bigger step for the same
+	   reason as above. */
+	--color-card: light-dark(var(--gray-3), var(--gray-4));
+	--color-card-hover: light-dark(var(--gray-4), var(--gray-5));
+	--color-control: light-dark(var(--gray-4), var(--gray-5));
+	--color-control-hover: light-dark(var(--gray-5), var(--gray-6));
 	--color-control-border-hover: var(--gray-7);
 	/* For rings/borders that need to keep a specific color (not fade to the
 	   generic interface-border token) while still responding to "Show borders" —
@@ -59,8 +68,8 @@
 
 	/* buttons (*-light/*-dark overrides come from the theme editor) */
 	--button-bg: light-dark(
-		var(--button-bg-light, var(--gray-3)),
-		var(--button-bg-dark, var(--gray-3))
+		var(--button-bg-light, var(--color-control)),
+		var(--button-bg-dark, var(--color-control))
 	);
 	--button-color: light-dark(
 		var(--button-color-light, var(--gray-11)),

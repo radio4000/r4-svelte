@@ -46,14 +46,14 @@ button:not(.link):active,
 @media (hover: hover) and (pointer: fine) {
 	button:hover,
 	.btn:hover {
-		background: var(--gray-4);
+		background: var(--color-control-hover);
 		border-color: var(--color-control-border-hover);
 	}
 }
 
 button:focus-visible,
 .btn:focus-visible {
-	background: var(--gray-4);
+	background: var(--color-control-hover);
 	border-color: var(--color-control-border-hover);
 }
 
@@ -130,7 +130,7 @@ button.ghost,
 	/* Not necessarily hovered/focused (e.g. an open dropdown trigger) — needs its
 	   own background so the "active" state still reads without a border. */
 	&[aria-expanded='true'] {
-		background: var(--gray-4);
+		background: var(--color-control-hover);
 	}
 }
 
@@ -249,7 +249,8 @@ button.chip.active,
 .chip-count {
 	font-size: var(--font-2);
 	font-weight: 400;
-	color: light-dark(var(--gray-9), var(--gray-8));
+	/* gray-10 keeps 4.5:1 on --color-control and its hover, light and dark */
+	color: var(--gray-10);
 }
 
 .chip-group > :not(button) {
@@ -325,5 +326,5 @@ select {
 	font-size: max(16px, var(--font-4)); /* see forms.css: iOS zoom */
 	color: var(--gray-12);
 	box-shadow: none;
-	background: var(--color-interface-elevated);
+	background: var(--color-control);
 }

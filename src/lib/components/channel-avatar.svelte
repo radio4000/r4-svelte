@@ -55,7 +55,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: var(--gray-3);
+		background: var(--color-control);
 		color: var(--gray-11);
 	}
 
