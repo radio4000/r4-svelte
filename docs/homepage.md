@@ -21,14 +21,14 @@
 The homepage is one column of sections, top to bottom:
 
 - **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your tags: the ones chosen in the description's #tags if it has any, else the most-used, most first. Each tag chip plays your tracks with it, opens them, or searches the tag everywhere. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
+- **Live now**: channels broadcasting, the ones you follow first. It is always there, one card tall: a placeholder while it loads, and "Nobody's live right now" when no one is, with a hint to go live if you have a channel. Each deck's track title links to the track on the channel when it is saved there; an unsaved one, such as a Discogs find, stays plain text.
 - **Latest tracks**: the newest 7 from the channels you follow, else from everyone, and a link to more. The list keeps the height of 7 rows, so a short or empty feed moves nothing below it.
 - **Channels you follow**, minus the live ones.
 - **Featured channels**: a daily pick from the quality pool, 20 for visitors. Signed in, only when you follow no one (12), as a way to find channels; it shows once your follows are in, below the feed, so it moves nothing.
-- **Live now**, last: channels broadcasting, the ones you follow first. Each deck's track title links to the track on the channel when it is saved there; an unsaved one, such as a Discogs find, stays plain text.
 
 The sticky header is the same for everyone: the search, on one row. Visitors get popular tags in a row below it that scrolls sideways. Visitors also get network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
 
-Each section loads on its own and holds still while it does. A section that is always there reserves its size with a skeleton until its rows arrive. Following and Live may not show at all, so they sit below the latest tracks, and Live, which can land any time, comes last, where turning up pushes nothing on screen. Signed in, the latest tracks wait for your own follows (`authStatus.followsChecked`), so everyone's tracks never show first and then swap out.
+Each section loads on its own and holds still while it does. A section that is always there reserves its size with a skeleton until its rows arrive. Live keeps one card's height whether it is loading, empty or live, so it can sit near the top and land any time without moving what is below. Every card is that height whatever its deck count: two deck lines (one deck's title may wrap onto both), and "+N more" in its footer past two. Following may not show at all, so it sits below the latest tracks. Signed in, the latest tracks wait for your own follows (`authStatus.followsChecked`), so everyone's tracks never show first and then swap out.
 
 ### Feed
 

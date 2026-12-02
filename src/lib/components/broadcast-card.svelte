@@ -1,5 +1,9 @@
 <script>
-	/** A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen along. */
+	/**
+	 * A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen along.
+	 * Every card is the same height, whatever its deck count: the decks get two lines (one deck's title may wrap
+	 * onto both), and past two decks the footer says how many more. So a row of cards never grows when one lands.
+	 */
 	import {resolve} from '$app/paths'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {joinBroadcast} from '#lib/broadcast.js'
@@ -34,6 +38,7 @@
 			/** @type {import('#lib/types.js').Track[]} */ (tracksQuery.data ?? []).map((t) => [t.id, t])
 		)
 	)
+	const MAX_DECK_ROWS = 2
 	const listeners = $derived(channelPresence[channel.slug]?.broadcast ?? 0)
 	const isListening = $derived(
 		!!findListeningDeck(appState.decks, appState.active_deck_id, channel.id)
@@ -86,7 +91,11 @@
 	)
 </script>
 
-<article class="broadcast-card" data-playing={rows.some((row) => row.playing)}>
+<article
+	class="broadcast-card"
+	data-playing={rows.some((row) => row.playing)}
+	data-single={rows.length === 1}
+>
 	<a href={resolve('/[slug]', {slug: channel.slug})}>
 		<ChannelAvatar id={channel.image} alt={channel.name} />
 	</a>
@@ -95,7 +104,7 @@
 		<small><mark>{m.status_live_short()}</mark> {liveFor}</small>
 	</header>
 	<ul>
-		{#each rows as row, i (i)}
+		{#each rows.slice(0, MAX_DECK_ROWS) as row, i (i)}
 			<li data-playing={row.playing}>
 				<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
 				{#if row.href && row.title}
@@ -108,6 +117,9 @@
 		{/each}
 	</ul>
 	<footer>
+		{#if rows.length > MAX_DECK_ROWS}
+			<small>{m.broadcast_card_more_decks({count: rows.length - MAX_DECK_ROWS})}</small>
+		{/if}
 		{#if listeners}
 			<small>
 				<Icon icon="users" size={14} />
@@ -191,6 +203,26 @@
 		padding: 0;
 		list-style: none;
 		min-width: 0;
+		/* Two deck lines, used or not, so every card is as tall */
+		height: calc(2lh + var(--space-1));
+		overflow: hidden;
+	}
+
+	/* A single deck may use both lines for a long title */
+	[data-single='true'] li {
+		align-items: flex-start;
+
+		.title {
+			white-space: normal;
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+
+		.bars {
+			margin-top: 0.3lh;
+		}
 	}
 
 	li {
