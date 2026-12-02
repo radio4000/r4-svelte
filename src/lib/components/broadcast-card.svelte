@@ -154,7 +154,7 @@
 		padding: var(--space-2);
 		border: 1px solid var(--accent-6);
 		border-radius: var(--border-radius);
-		background: linear-gradient(135deg, var(--accent-3), var(--gray-2) 60%);
+		background: linear-gradient(135deg, var(--accent-3), var(--color-card) 60%);
 
 		> a {
 			grid-area: avatar;
