@@ -313,7 +313,7 @@
 					</li>
 				{/if}
 				<li><AddTrackDialog label={m.track_add_title()} /></li>
-				<li><BroadcastToggle channel={userChannel} /></li>
+				<li><BroadcastToggle channel={userChannel} inline /></li>
 			</menu>
 			{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady && !ownTracksQuery.isLoadingError}
 				<ul aria-hidden="true">{@render chipsSkeleton(true)}</ul>
@@ -703,6 +703,9 @@
 	}
 
 	[data-own] {
+		/* Live elsewhere's Listen along and Stop sit in the row only when it fits
+		   them beside the channel name (see BroadcastToggle `inline`) */
+		container-type: inline-size;
 		display: grid;
 		grid-template-columns: 3.5rem 1fr auto;
 		grid-template-areas:
@@ -746,6 +749,21 @@
 			gap: var(--space-1);
 			margin: 0;
 			padding: 0;
+
+			/* Live elsewhere puts its status and actions in one item */
+			> li {
+				display: flex;
+				gap: var(--space-1);
+			}
+		}
+
+		@container (width < 50rem) {
+			:global(.live-elsewhere-inline) {
+				display: none;
+			}
+			:global(.live-elsewhere-menu.live-elsewhere-compact) {
+				display: contents;
+			}
 		}
 
 		> ul {

@@ -207,6 +207,11 @@
 		}
 	}
 
+	/* A nav item that opens a menu (Live elsewhere) is as wide as its neighbours */
+	nav :global(.popover-menu > .btn.nav-btn) {
+		width: 100%;
+	}
+
 	nav :global(.btn.nav-btn .btn-label) {
 		display: block;
 		font-size: var(--font-3);
@@ -383,6 +388,14 @@
 		.user-nav {
 			flex: 0 0 auto;
 			justify-content: flex-start;
+		}
+
+		/* "Live elsewhere" won't fit a bar item; the tooltip still says it in full */
+		nav :global(.btn.live-elsewhere .label-long) {
+			display: none;
+		}
+		nav :global(.btn.live-elsewhere .label-short) {
+			display: inline;
 		}
 
 		/* Active menu item keeps same style on mobile */

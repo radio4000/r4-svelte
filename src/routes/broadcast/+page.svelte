@@ -102,6 +102,10 @@
 	}
 
 	.channel-link {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		color: var(--accent-9);
 		text-decoration: none;
 		font-weight: 500;
