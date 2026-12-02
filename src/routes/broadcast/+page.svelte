@@ -30,7 +30,7 @@
 				{m.broadcasts_you_are_live()}
 			</span>
 		{:else if userChannel}
-			<BroadcastToggle channel={userChannel} inline />
+			<BroadcastToggle channel={userChannel} />
 		{:else}
 			<span class="idle">{m.broadcasts_none()}</span>
 		{/if}
@@ -102,6 +102,10 @@
 	}
 
 	.channel-link {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		color: var(--accent-9);
 		text-decoration: none;
 		font-weight: 500;

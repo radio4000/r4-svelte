@@ -703,6 +703,9 @@
 	}
 
 	[data-own] {
+		/* Live elsewhere's Listen along and Stop sit in the row only when it fits
+		   them beside the channel name (see BroadcastToggle `inline`) */
+		container-type: inline-size;
 		display: grid;
 		grid-template-columns: 3.5rem 1fr auto;
 		grid-template-areas:
@@ -751,6 +754,15 @@
 			> li {
 				display: flex;
 				gap: var(--space-1);
+			}
+		}
+
+		@container (width < 50rem) {
+			:global(.live-elsewhere-inline) {
+				display: none;
+			}
+			:global(.live-elsewhere-menu.live-elsewhere-compact) {
+				display: contents;
 			}
 		}
 

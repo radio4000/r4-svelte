@@ -15,7 +15,6 @@
 	} from '#lib/deck.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
-	import {MediaQuery} from 'svelte/reactivity'
 	import Icon from '#lib/components/icon.svelte'
 	import PopoverMenu from '#lib/components/popover-menu.svelte'
 	import PresenceCount from '#lib/components/presence-count.svelte'
@@ -23,14 +22,13 @@
 	import * as m from '#lib/paraglide/messages.js'
 
 	/**
-	 * `inline`: when live elsewhere, show Listen along and Stop beside the status on
-	 * wide screens. Otherwise (and on narrow screens) they sit in the status's menu.
+	 * Live elsewhere is one status item with a menu for Listen along and Stop.
+	 * `inline` also renders the two as buttons beside it, and shows those instead of
+	 * the menu. The host hides `.live-elsewhere-inline` and shows
+	 * `.live-elsewhere-compact` in a container query where the row doesn't fit.
 	 * @type {{channel: import('#lib/types.js').Channel, class?: string, inline?: boolean}}
 	 */
 	let {channel, class: className = '', inline = false} = $props()
-
-	const narrow = new MediaQuery('(max-width: 520px)')
-	const asMenu = $derived(!inline || narrow.current)
 
 	const isBroadcasting = $derived(isBroadcastingDeck(appState.decks, channel.id))
 	const liveQuery = useLiveQuery((q) =>
@@ -67,48 +65,53 @@
 	}
 </script>
 
-{#if isLiveElsewhere && !asMenu}
-	<span class={['btn', 'ghost', 'live-elsewhere', className]}>
-		<Icon icon="signal" />
-		<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
-		{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
-	</span>
-	<button
-		type="button"
-		class={['btn', className]}
-		aria-pressed={isListening}
-		onclick={onListenAction}
-	>
-		<Icon icon="speakers" />
-		<span class="btn-label">{listenLabel}</span>
-	</button>
-	<button type="button" class={['btn', className]} onclick={() => stopBroadcast(channel.id)}>
-		<Icon icon="close" />
-		<span class="btn-label">{m.broadcast_stop_button()}</span>
-	</button>
-{:else if isLiveElsewhere}
-	<PopoverMenu
-		btnClass={['btn', 'live-elsewhere', className].join(' ')}
-		label={m.broadcast_live_elsewhere()}
-		triggerAttachment={tooltip({content: m.broadcast_live_elsewhere()})}
-		align="end"
-	>
-		{#snippet trigger()}
-			<Icon icon="signal" />
-			<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
-			{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
-		{/snippet}
-		<menu class="nav-vertical">
-			<button type="button" role="menuitem" onclick={onListenAction}>
+{#if isLiveElsewhere}
+	{#if inline}
+		<span class="live-elsewhere-inline">
+			<span class={['btn', 'ghost', 'live-elsewhere', className]}>
+				<Icon icon="signal" />
+				<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
+				{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
+			</span>
+			<button
+				type="button"
+				class={['btn', className]}
+				aria-pressed={isListening}
+				onclick={onListenAction}
+			>
 				<Icon icon="speakers" />
-				{listenLabel}
+				<span class="btn-label">{listenLabel}</span>
 			</button>
-			<button type="button" role="menuitem" onclick={() => stopBroadcast(channel.id)}>
+			<button type="button" class={['btn', className]} onclick={() => stopBroadcast(channel.id)}>
 				<Icon icon="close" />
-				{m.broadcast_stop_button()}
+				<span class="btn-label">{m.broadcast_stop_button()}</span>
 			</button>
-		</menu>
-	</PopoverMenu>
+		</span>
+	{/if}
+	<span class={['live-elsewhere-menu', {'live-elsewhere-compact': inline}]}>
+		<PopoverMenu
+			btnClass={['btn', 'live-elsewhere', className].join(' ')}
+			label={m.broadcast_live_elsewhere()}
+			triggerAttachment={tooltip({content: m.broadcast_live_elsewhere()})}
+			align="end"
+		>
+			{#snippet trigger()}
+				<Icon icon="signal" />
+				<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
+				{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
+			{/snippet}
+			<menu class="nav-vertical">
+				<button type="button" role="menuitem" onclick={onListenAction}>
+					<Icon icon="speakers" />
+					{listenLabel}
+				</button>
+				<button type="button" role="menuitem" onclick={() => stopBroadcast(channel.id)}>
+					<Icon icon="close" />
+					{m.broadcast_stop_button()}
+				</button>
+			</menu>
+		</PopoverMenu>
+	</span>
 {:else}
 	<button
 		type="button"
@@ -128,6 +131,15 @@
 	.broadcast-toggle,
 	:global(.btn.live-elsewhere) {
 		position: relative;
+	}
+
+	.live-elsewhere-inline,
+	.live-elsewhere-menu {
+		display: contents;
+	}
+
+	.live-elsewhere-menu.live-elsewhere-compact {
+		display: none;
 	}
 
 	/* A status, not an action: no fill, but a button's size so the row stays even */
