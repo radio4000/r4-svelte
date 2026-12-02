@@ -207,6 +207,11 @@
 		}
 	}
 
+	/* A nav item that opens a menu (Live elsewhere) is as wide as its neighbours */
+	nav :global(.popover-menu > .btn.nav-btn) {
+		width: 100%;
+	}
+
 	nav :global(.btn.nav-btn .btn-label) {
 		display: block;
 		font-size: var(--font-3);

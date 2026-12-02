@@ -30,7 +30,7 @@
 				{m.broadcasts_you_are_live()}
 			</span>
 		{:else if userChannel}
-			<BroadcastToggle channel={userChannel} />
+			<BroadcastToggle channel={userChannel} inline />
 		{:else}
 			<span class="idle">{m.broadcasts_none()}</span>
 		{/if}

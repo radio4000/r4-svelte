@@ -28,7 +28,7 @@ Starting inserts the row, never upserts. The channel is the primary key, so when
 
 ## Live elsewhere
 
-Your other tabs and devices see your channel live in `broadcastsCollection` with no deck of theirs on air. They show "Live elsewhere" in place of Broadcast, with Listen along and Stop. Playing music there stays local. Stop there ends the session it sees; the sending window hears the delete over realtime, or its next heartbeat misses, and it stops sending.
+Your other tabs and devices see your channel live in `broadcastsCollection` with no deck of theirs on air. They show "Live elsewhere" in place of Broadcast: one status item, a menu with Listen along and Stop. Where there is room for a row (the homepage card, `/broadcast`), the two sit beside it as buttons (`BroadcastToggle inline`). Playing music there stays local. Stop there ends the session it sees; the sending window hears the delete over realtime, or its next heartbeat misses, and it stops sending.
 
 ## Drift and resync
 

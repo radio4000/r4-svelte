@@ -313,7 +313,7 @@
 					</li>
 				{/if}
 				<li><AddTrackDialog label={m.track_add_title()} /></li>
-				<li><BroadcastToggle channel={userChannel} /></li>
+				<li><BroadcastToggle channel={userChannel} inline /></li>
 			</menu>
 			{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady && !ownTracksQuery.isLoadingError}
 				<ul aria-hidden="true">{@render chipsSkeleton(true)}</ul>
@@ -746,6 +746,12 @@
 			gap: var(--space-1);
 			margin: 0;
 			padding: 0;
+
+			/* Live elsewhere puts its status and actions in one item */
+			> li {
+				display: flex;
+				gap: var(--space-1);
+			}
 		}
 
 		> ul {
