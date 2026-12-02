@@ -226,6 +226,12 @@ export function isLocalChannel(channelId: string | undefined): boolean {
 	return !!channelId && !!appState.local_channel_ids?.includes(channelId)
 }
 
+/** Is this slug a locally imported channel? */
+export function isLocalChannelSlug(slug: string | undefined): boolean {
+	const channel = slug ? appState.local_channels?.find((c) => c.slug === slug) : undefined
+	return isLocalChannel(channel?.id)
+}
+
 /** CSS accent colors cycled by deck id. */
 export const DECK_ACCENTS = [
 	'hsl(17 70% 55%)',
