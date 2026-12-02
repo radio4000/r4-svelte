@@ -6,6 +6,7 @@ import {sdk} from '@radio4000/sdk'
 import {isMissingRow} from './not-found'
 import {normalizeTrackMedia, preloadChannelTracks} from '#lib/collections/tracks.js'
 import {SECTION_TRACK_LIMIT} from '#lib/config.js'
+import {isLocalChannelSlug} from '#lib/app-state.svelte.js'
 import type {Channel, Track} from '#lib/types.js'
 
 export const ssr = true
@@ -20,9 +21,13 @@ const PRIVATE_ROUTE_IDS = new Set([
 	'/[slug]/tracks/[tid]/(tabs)/edit'
 ])
 
+/** Private routes that also work on a channel imported into this browser, which no account owns. */
+const LOCAL_ROUTE_IDS = new Set(['/[slug]/delete', '/[slug]/backup'])
+
 export async function load({url, route, params}) {
 	const routeId = route.id ?? ''
-	if (PRIVATE_ROUTE_IDS.has(routeId)) {
+	const isLocal = browser && LOCAL_ROUTE_IDS.has(routeId) && isLocalChannelSlug(params.slug)
+	if (PRIVATE_ROUTE_IDS.has(routeId) && !isLocal) {
 		const {
 			data: {user}
 		} = await sdk.supabase.auth.getUser()

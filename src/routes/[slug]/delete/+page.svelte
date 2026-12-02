@@ -5,9 +5,8 @@
 	import {appState, canEditChannel, isLocalChannel} from '#lib/app-state.svelte.js'
 	import {appName} from '#lib/config.js'
 	import {deleteChannel} from '#lib/collections/channels.js'
-	import {channelsCollection} from '#lib/collections/channels.js'
 	import {tracksCollection} from '#lib/collections/tracks.js'
-	import {queryClient} from '#lib/collections/query-client.js'
+	import {deleteLocalChannel} from '#lib/import.js'
 	import Seo from '#lib/components/seo.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 
@@ -37,13 +36,11 @@
 
 		try {
 			if (isLocal) {
-				// Snapshot before any state changes
 				const channelId = channel.id
 				const channelSlug = channel.slug
-				const channelTracks = [...tracksCollection.state.values()].filter(
-					(t) => t?.slug === channelSlug
-				)
-				const trackIds = channelTracks.map((t) => t.id)
+				const blobUrls = [...tracksCollection.state.values()]
+					.filter((t) => t?.slug === channelSlug && t.url?.startsWith('blob:'))
+					.map((t) => t.url)
 
 				// Remove from local_channel_ids first so queryFn won't restore the channel
 				appState.local_channel_ids = (appState.local_channel_ids ?? []).filter(
@@ -53,18 +50,8 @@
 				// Navigate away first to avoid layout flashing "Channel not found"
 				await goto(resolve('/'))
 
-				// Revoke any blob URLs created for local audio files
-				for (const t of channelTracks) {
-					if (t?.url?.startsWith('blob:')) URL.revokeObjectURL(t.url)
-				}
-
-				// Clean up collections after navigation
-				tracksCollection.utils.writeBatch(() => {
-					for (const id of trackIds) tracksCollection.utils.writeDelete(id)
-				})
-				channelsCollection.utils.writeDelete(channelId)
-				queryClient.removeQueries({queryKey: ['tracks', channelSlug]})
-				queryClient.removeQueries({queryKey: ['channels', channelSlug]})
+				for (const url of blobUrls) URL.revokeObjectURL(url)
+				deleteLocalChannel(channelId, channelSlug)
 			} else {
 				await deleteChannel(channel.id)
 				goto(resolve('/'))
