@@ -169,17 +169,9 @@
 		pickFeatured(featuredPool, {count: featuredCount, seed: dailySeed()})
 	)
 
-	// Live, following and featured sit below the feed. Live may or may not show, so the three
-	// wait for the broadcasts answer (it usually lands with the featured pool), at most 2s;
-	// that way a Live section never pushes featured cards already on screen.
-	let liveWaitOver = $state(false)
-	$effect(() => {
-		const id = setTimeout(() => (liveWaitOver = true), 2000)
-		return () => clearTimeout(id)
-	})
-	const liveKnown = $derived(
-		broadcastsQuery.isReady || broadcastsQuery.isLoadingError || liveWaitOver
-	)
+	// Live may turn up at any time, so it comes last: arriving late, it pushes nothing.
+	// Only the visitors' footer, below it, waits for the answer.
+	const liveKnown = $derived(broadcastsQuery.isReady || broadcastsQuery.isLoadingError)
 
 	// Signed in without a cached channel, a skeleton holds its place until we know
 	const channelKnown = $derived(!isSignedIn || !!userChannel || authStatus.channelChecked)
@@ -270,18 +262,19 @@
 				</button>
 			{/if}
 		</nav>
-		{#if !isSignedIn}
-			<nav aria-label={m.home_tag_suggestions_label()} data-tags>
-				{#each discoveryTags as tag (tag)}
-					<a class="btn chip" href={resolve('/search') + `?q=${encodeURIComponent('#' + tag)}`}
-						>#{tag}</a
-					>
-				{:else}
-					{#if !tagSuggestions.tagsLoaded}{@render chipsSkeleton()}{/if}
-				{/each}
-			</nav>
-		{/if}
 	</PageHeader>
+
+	{#if !isSignedIn}
+		<nav aria-label={m.home_tag_suggestions_label()} data-tags>
+			{#each discoveryTags as tag (tag)}
+				<a class="btn chip" href={resolve('/search') + `?q=${encodeURIComponent('#' + tag)}`}
+					>#{tag}</a
+				>
+			{:else}
+				{#if !tagSuggestions.tagsLoaded}{@render chipsSkeleton()}{/if}
+			{/each}
+		</nav>
+	{/if}
 
 	{#if !channelKnown}
 		<section data-own class="skeleton" aria-hidden="true">
@@ -395,57 +388,55 @@
 			>
 		</section>
 
-		{#if liveKnown}
-			{#if liveBroadcasts.length}
-				<section>
-					<header>
-						<h2>{m.home_broadcasting()}</h2>
-						<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
-					</header>
-					<ul>
-						{#each liveBroadcasts as broadcast (broadcast.channel_id)}
-							<li><BroadcastCard {broadcast} /></li>
+		{#if userChannel && followedChannels.length}
+			<section>
+				<header>
+					<h2>{m.home_following()}</h2>
+					<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
+				</header>
+				<ul>
+					{#each followedChannels as channel (channel.id)}
+						<li><ChannelMicroCard {channel} /></li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		{#if showFeatured}
+			<section>
+				<header>
+					<h2>{m.home_featured()}</h2>
+					<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
+				</header>
+				{#if featuredChannels.length}
+					<ul class="grid">
+						{#each featuredChannels as channel (channel.id)}
+							<li><ChannelCard {channel} /></li>
 						{/each}
 					</ul>
-				</section>
-			{/if}
-
-			{#if userChannel && followedChannels.length}
-				<section>
-					<header>
-						<h2>{m.home_following()}</h2>
-						<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
-					</header>
-					<ul>
-						{#each followedChannels as channel (channel.id)}
-							<li><ChannelMicroCard {channel} /></li>
+				{:else if !featuredLoaded}
+					<ul class="grid skeleton" aria-hidden="true">
+						{#each Array(featuredCount) as _, i (i)}
+							<li><span></span><span></span></li>
 						{/each}
 					</ul>
-				</section>
-			{/if}
+					<p role="status" class="visually-hidden">{m.common_loading()}</p>
+				{/if}
+			</section>
+		{/if}
 
-			{#if showFeatured}
-				<section>
-					<header>
-						<h2>{m.home_featured()}</h2>
-						<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
-					</header>
-					{#if featuredChannels.length}
-						<ul class="grid">
-							{#each featuredChannels as channel (channel.id)}
-								<li><ChannelCard {channel} /></li>
-							{/each}
-						</ul>
-					{:else if !featuredLoaded}
-						<ul class="grid skeleton" aria-hidden="true">
-							{#each Array(featuredCount) as _, i (i)}
-								<li><span></span><span></span></li>
-							{/each}
-						</ul>
-						<p role="status" class="visually-hidden">{m.common_loading()}</p>
-					{/if}
-				</section>
-			{/if}
+		{#if liveBroadcasts.length}
+			<section>
+				<header>
+					<h2>{m.home_broadcasting()}</h2>
+					<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
+				</header>
+				<ul>
+					{#each liveBroadcasts as broadcast (broadcast.channel_id)}
+						<li><BroadcastCard {broadcast} /></li>
+					{/each}
+				</ul>
+			</section>
 		{/if}
 	{/if}
 
@@ -500,7 +491,7 @@
 			display: flex;
 			align-items: center;
 			gap: var(--space-1);
-			flex: 1 1 14rem;
+			flex: 1 1 auto;
 			min-width: 0;
 		}
 	}
@@ -533,7 +524,7 @@
 	/* Channel rows scroll sideways on narrow screens instead of growing tall */
 	section > ul:not(.grid, .list),
 	[data-own] > ul,
-	r4-home :global(.page-header > nav[data-tags]) {
+	nav[data-tags] {
 		display: flex;
 		gap: var(--space-1);
 		margin: 0;
@@ -552,10 +543,11 @@
 		margin: 0;
 	}
 
-	/* Visitors' tags share the search's row and scroll sideways, so the sticky header stays one row */
-	r4-home :global(.page-header > nav[data-tags]) {
-		flex: 2 1 0;
+	/* Visitors' tags: one row under the header that scrolls sideways */
+	nav[data-tags] {
 		flex-wrap: nowrap;
+		margin-inline: var(--space-2);
+		min-height: 2.25rem;
 	}
 
 	/* Play, the tag (its tracks in your channel) and search everywhere, in one chip */
