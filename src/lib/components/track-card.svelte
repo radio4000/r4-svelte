@@ -308,24 +308,24 @@
 						onclick={() => {
 							addToPlaylist(deckId ?? appState.active_deck_id, [track.id])
 							menu?.close()
-						}}><Icon icon="unordered-list" />{m.track_add_to_queue()}</button
+						}}><Icon icon="unordered-list" />{m.common_queue()}</button
 					>
 				{/if}
 				<button
 					type="button"
 					role="menuitem"
-					{@attach tooltip({content: m.track_card_play_in_deck()})}
+					{@attach tooltip({content: m.common_new_deck_title()})}
 					onclick={async () => {
 						await playTrackInNewDeck(track.id, track.slug ?? undefined)
 						menu?.close()
-					}}><Icon icon="sidebar-fill-right" />{m.track_card_play_in_deck()}</button
+					}}><Icon icon="sidebar-fill-right" />{m.common_new_deck()}</button
 				>
 				{#if !appState.embed_mode}
 					<button
 						type="button"
 						role="menuitem"
 						{@attach tooltip({content: m.track_add_to_radio()})}
-						onclick={addToRadio}><Icon icon="add" />{m.track_add_to_radio()}</button
+						onclick={addToRadio}><Icon icon="add" />{m.common_add()}</button
 					>
 				{/if}
 				{#if isRealTrack}
@@ -337,15 +337,25 @@
 					>
 				{/if}
 				{#if onLocate}
-					<button type="button" role="menuitem" onclick={onLocate}
-						><Icon icon="arrow-down" />{m.track_card_locate_in_list()}</button
+					<button
+						type="button"
+						role="menuitem"
+						{@attach tooltip({content: m.track_card_locate_in_list()})}
+						onclick={onLocate}><Icon icon="arrow-down" />{m.common_locate()}</button
 					>
 				{/if}
 				{#if isRealTrack && !appState.embed_mode}
-					<a href={permalink} role="menuitem"><Icon icon="circle-info" />{m.track_go_to()}</a>
+					<a href={permalink} role="menuitem" {@attach tooltip({content: m.track_go_to()})}
+						><Icon icon="circle-info" />{m.common_open()}</a
+					>
 				{:else if track.url && !appState.embed_mode}
-					<a href={track.url} target="_blank" rel="noopener noreferrer nofollow ugc" role="menuitem"
-						><Icon icon="circle-info" />{m.track_card_open_video()}</a
+					<a
+						href={track.url}
+						target="_blank"
+						rel="noopener noreferrer nofollow ugc"
+						role="menuitem"
+						{@attach tooltip({content: m.track_card_open_video()})}
+						><Icon icon="circle-info" />{m.common_open()}</a
 					>
 				{/if}
 				{#if canEdit}

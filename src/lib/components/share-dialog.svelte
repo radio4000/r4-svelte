@@ -103,7 +103,7 @@
 		{#if canNativeShare()}
 			<button type="button" onclick={share}>
 				<Icon icon="share" />
-				{m.channel_card_share()}
+				{m.share_native()}
 			</button>
 		{/if}
 	</form>

@@ -21,7 +21,8 @@
 		ensureActiveDeck,
 		joinAutoRadio,
 		loadDeckView,
-		playTrack
+		playTrack,
+		playTracksInNewDeck
 	} from '#lib/api.js'
 	import {toAutoTracks, hasAutoRadioCoverage} from '#lib/player/auto-radio.js'
 	import {
@@ -220,6 +221,14 @@
 		)
 	}
 
+	function newDeckFilteredTracks() {
+		if (!hasActionableSelection) return
+		playTracksInNewDeck(
+			visibleTracks.map((t) => t.id),
+			{view: filteredAutoView, title: filteredPlaylistTitle}
+		)
+	}
+
 	function clearTrackFilters() {
 		order = 'created'
 		direction = 'desc'
@@ -247,17 +256,35 @@
 		<button
 			type="button"
 			class="primary"
+			title={m.tracks_play_filtered({count: visibleTracks.length})}
 			onclick={() => {
 				playFilteredTracks()
 				if (closeDialog) showFiltersModal = false
 			}}
 		>
 			<Icon icon="play-fill" />
-			{m.tracks_play_filtered({count: visibleTracks.length})}
+			{m.common_play()}
 		</button>
-		<button type="button" class="ghost" onclick={queueFilteredTracks}>
+		<button
+			type="button"
+			class="ghost"
+			title={m.track_add_to_queue()}
+			onclick={queueFilteredTracks}
+		>
 			<Icon icon="unordered-list" />
-			{m.track_add_to_queue()}
+			{m.common_queue()}
+		</button>
+		<button
+			type="button"
+			class="ghost"
+			title={m.common_new_deck_title()}
+			onclick={() => {
+				newDeckFilteredTracks()
+				if (closeDialog) showFiltersModal = false
+			}}
+		>
+			<Icon icon="sidebar-fill-right" />
+			{m.common_new_deck()}
 		</button>
 	</menu>
 {/snippet}
@@ -365,10 +392,13 @@
 						{/if}
 						{#if hasActionableSelection}
 							<menu class="results-actions">
-								<button type="button" title={m.common_play()} onclick={playFilteredTracks}
+								<button
+									type="button"
+									title={m.tracks_play_filtered({count: visibleTracks.length})}
+									onclick={playFilteredTracks}
 									><Icon icon="play-fill" /><span>{m.common_play()}</span></button
 								>
-								<button type="button" title={m.common_queue()} onclick={queueFilteredTracks}
+								<button type="button" title={m.track_add_to_queue()} onclick={queueFilteredTracks}
 									><Icon icon="unordered-list" /><span>{m.common_queue()}</span></button
 								>
 								{#if channel && canShowFilteredAutoRadio}
@@ -387,6 +417,12 @@
 											)}
 									/>
 								{/if}
+								<button
+									type="button"
+									title={m.common_new_deck_title()}
+									onclick={newDeckFilteredTracks}
+									><Icon icon="sidebar-fill-right" /><span>{m.common_new_deck()}</span></button
+								>
 							</menu>
 						{/if}
 					</div>

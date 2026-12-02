@@ -4,7 +4,7 @@
 	import {sdk} from '@radio4000/sdk'
 	import {tracksCollection} from '#lib/collections/tracks.js'
 	import {appState} from '#lib/app-state.svelte.js'
-	import {addToPlaylist, playTrack, setPlaylist} from '#lib/api.js'
+	import {addToPlaylist, playTrack, playTracksInNewDeck, setPlaylist} from '#lib/api.js'
 	import Tracklist from '#lib/components/tracklist.svelte'
 	import SearchInput from '#lib/components/search-input.svelte'
 	import Subpage from '#lib/components/subpage.svelte'
@@ -96,11 +96,27 @@
 		bind:value={q}
 		placeholder={m.mentions_search_placeholder({count: tracks.length, handle: `@${slug}`})}
 	/>
-	<button type="button" title={m.search_play_all()} onclick={playMentionTracks}
-		><Icon icon="play-fill" /></button
+	<button
+		type="button"
+		title={m.tracks_play_filtered({count: filteredTracks.length})}
+		aria-label={m.common_play()}
+		onclick={playMentionTracks}><Icon icon="play-fill" /></button
 	>
-	<button type="button" title={m.search_queue_all()} onclick={queueMentionTracks}
-		><Icon icon="next-fill" /></button
+	<button
+		type="button"
+		title={m.track_add_to_queue()}
+		aria-label={m.common_queue()}
+		onclick={queueMentionTracks}><Icon icon="unordered-list" /></button
+	>
+	<button
+		type="button"
+		title={m.common_new_deck_title()}
+		aria-label={m.common_new_deck()}
+		onclick={() =>
+			playTracksInNewDeck(
+				filteredTracks.map((track) => track.id),
+				{title: playlistTitle}
+			)}><Icon icon="sidebar-fill-right" /></button
 	>
 {/snippet}
 

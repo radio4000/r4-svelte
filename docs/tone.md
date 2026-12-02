@@ -33,6 +33,8 @@ The voice adapts to context. Not everything gets the same register.
 
 **Tooltips and labels** — plain descriptors. "Corner roundness" not "border-radius" (no jargon) and not "Round, round, around we go" (no forced whimsy). Just say what it is.
 
+**Actions** — buttons and menu items get one or two words, the same word for the same action everywhere: Play, Pause, Queue, Play next, Auto, New deck, Shuffle, Share, Open, Add, Edit, Delete. The longer sentence goes in the `title` or tooltip ("Auto", titled "Start playing in auto-radio mode"). A toggle keeps its label and shows its state with `.active`.
+
 **Onboarding** — action verbs, domain language. "Start your radio." The shortest path from reading to doing.
 
 **Docs** — complete sentences, technically precise, descriptive headings ("Play queue and track ordering"). No corporate headers ("Key Takeaways"), no preamble paragraphs.

@@ -345,9 +345,13 @@
 								<Icon icon={isChannelPlaying ? 'pause' : 'play-fill'} />
 								{playLabel}
 							</button>
-							<button type="button" onclick={() => playChannelInNewDeck(displayChannel)}>
+							<button
+								type="button"
+								title={m.common_new_deck_title()}
+								onclick={() => playChannelInNewDeck(displayChannel)}
+							>
 								<Icon icon="sidebar-fill-right" />
-								{m.track_card_play_in_deck()}
+								{m.common_new_deck()}
 							</button>
 							<button type="button" onclick={onShuffleAction} disabled={playLoading}>
 								<Icon icon="shuffle" />

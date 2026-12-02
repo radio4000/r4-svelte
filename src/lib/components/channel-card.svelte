@@ -148,16 +148,21 @@
 								{m.channel_card_join_broadcast()}
 							</button>
 						{/if}
-						<button type="button" role="menuitem" onclick={() => playChannelInNewDeck(channel)}>
+						<button
+							type="button"
+							role="menuitem"
+							title={m.common_new_deck_title()}
+							onclick={() => playChannelInNewDeck(channel)}
+						>
 							<Icon icon="sidebar-fill-right" />
-							{m.track_card_play_in_deck()}
+							{m.common_new_deck()}
 						</button>
 						<button type="button" role="menuitem" onclick={share}>
 							<Icon icon="share" />
-							{m.channel_card_share()}
+							{m.share_native()}
 						</button>
-						<a class="btn" href={cardHref} role="menuitem"
-							><Icon icon="circle-info" /> {m.channel_card_visit()}</a
+						<a class="btn" href={cardHref} role="menuitem" title={m.channel_card_visit()}
+							><Icon icon="circle-info" /> {m.common_open()}</a
 						>
 					</menu>
 				</PopoverMenu>

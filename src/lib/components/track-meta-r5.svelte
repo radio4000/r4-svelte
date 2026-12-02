@@ -56,8 +56,8 @@
 			<button
 				type="button"
 				onclick={() => (appState.modal_share = {track: data, channel})}
-				title={m.channel_card_share()}
-				aria-label={m.channel_card_share()}
+				title={m.share_native()}
+				aria-label={m.share_native()}
 			>
 				<Icon icon="share" />
 			</button>
