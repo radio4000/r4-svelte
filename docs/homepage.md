@@ -26,7 +26,9 @@ The homepage is one column of sections, top to bottom:
 - **Latest tracks**: from the channels you follow, else from everyone.
 - **Featured channels**: a daily pick from the quality pool (12, or 20 for visitors).
 
-Visitors also get popular tags in the header, network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
+Visitors also get popular tags in the header (one row that scrolls sideways), network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
+
+The page holds still while it loads. Your channel, live, following and the checklist come and go with their data, so until all of those are in one skeleton stands in for every section; then each section shows a skeleton the size of its content (track rows, card grid, tag chips) until its rows arrive. Signed in, the latest tracks wait for your follows instead of loading everyone's first.
 
 ### Feed
 
