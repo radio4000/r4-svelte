@@ -105,6 +105,8 @@ export async function checkUser(sessionUser?: {id: string}) {
 		log.warn('check_user_error', err)
 	} finally {
 		authStatus.channelChecked = true
+		// Without a channel there are no follows to wait for
+		if (!appState.channels?.length) authStatus.followsChecked = true
 	}
 }
 

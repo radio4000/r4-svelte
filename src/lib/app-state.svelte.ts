@@ -210,8 +210,11 @@ function loadState(): AppState {
 /** Reactive UI state, persisted to localStorage. */
 export const appState: AppState = $state(loadState())
 
-/** Non-persisted runtime auth status. channelChecked becomes true after the first checkUser() resolves. */
-export const authStatus = $state({channelChecked: false})
+/**
+ * Non-persisted runtime auth status. channelChecked becomes true after the first checkUser() resolves;
+ * followsChecked once the signed-in user's follows are loaded (or there are none to load).
+ */
+export const authStatus = $state({channelChecked: false, followsChecked: false})
 
 /** Can the current user edit this channel? (Supabase-owned only) */
 export function canEditChannel(channelId: string | undefined): boolean {

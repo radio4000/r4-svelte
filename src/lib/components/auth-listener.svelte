@@ -4,7 +4,7 @@
 	import {resolve} from '$app/paths'
 	import {capabilities} from '#lib/modes.js'
 	import {checkUser} from '#lib/api.js'
-	import {appState} from '#lib/app-state.svelte.js'
+	import {appState, authStatus} from '#lib/app-state.svelte.js'
 	import {loadUserFollows} from '#lib/collections/follows.js'
 
 	/** @type {(() => void) | null} */
@@ -58,6 +58,7 @@
 		const isNewSignIn = event === 'SIGNED_IN' && user.id !== previousUserId
 
 		if (event === 'INITIAL_SESSION' || isNewSignIn) {
+			if (isNewSignIn) authStatus.followsChecked = false
 			// Same user as persisted: their channel ids are already in appState, so follows can load now.
 			// The call after checkUser() is a cache hit unless the channel changed.
 			if (user.id === previousUserId) loadUserFollows()

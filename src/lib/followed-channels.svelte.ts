@@ -30,6 +30,13 @@ export function getFollowedChannels() {
 		get isLoading() {
 			return followsQuery.isLoading
 		},
+		/** The follows and their channels are in, so the list won't grow from here. */
+		get isReady() {
+			return followsQuery.isReady && (!followedIds.length || followedQuery.isReady)
+		},
+		get isLoadingError() {
+			return followsQuery.isLoadingError || followedQuery.isLoadingError
+		},
 		get followedIds() {
 			return followedIds
 		},
