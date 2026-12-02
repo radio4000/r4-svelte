@@ -76,12 +76,10 @@
 		const byCount = getChannelTags(
 			/** @type {import('#lib/types.js').Track[]} */ (ownTracksQuery.data ?? [])
 		)
-		const featured = extractHashtags(userChannel.description ?? '').map((t) => t.slice(1))
-		const first = featured.map(
-			(tag) => byCount.find((t) => t.value === tag) ?? {value: tag, count: 0}
-		)
-		const rest = byCount.filter((t) => !featured.includes(t.value))
-		return [...first, ...rest].slice(0, TAG_COUNT)
+		// The tags the channel chose in its description, else its most-used ones
+		const chosen = extractHashtags(userChannel.description ?? '').map((t) => t.slice(1))
+		if (!chosen.length) return byCount.slice(0, TAG_COUNT)
+		return chosen.map((tag) => byCount.find((t) => t.value === tag) ?? {value: tag, count: 0})
 	})
 
 	async function playChannelTag(tag) {
@@ -124,7 +122,8 @@
 			.toSorted(
 				(a, b) =>
 					Number(followedIds.has(b.channel_id)) - Number(followedIds.has(a.channel_id)) ||
-					(b.track_played_at ?? '').localeCompare(a.track_played_at ?? '')
+					// When it started, not its last heartbeat: that changes every 15s and would reshuffle the row
+					(b.created_at ?? '').localeCompare(a.created_at ?? '')
 			)
 	)
 	const liveIds = $derived(new Set(liveBroadcasts.map((b) => b.channel_id)))
@@ -163,8 +162,23 @@
 			.finally(() => (featuredLoaded = true))
 	})
 	const featuredCount = $derived(isSignedIn ? FEATURED_COUNT : FEATURED_COUNT_LOGGEDOUT)
+	// For visitors; signed in only when you follow no one, as a way to find channels.
+	// It is the last section, so turning up once the follows are in moves nothing.
+	const showFeatured = $derived(!isSignedIn || (followsLoaded && !follows.followedIds.length))
 	const featuredChannels = $derived(
 		pickFeatured(featuredPool, {count: featuredCount, seed: dailySeed()})
+	)
+
+	// Live, following and featured sit below the feed. Live may or may not show, so the three
+	// wait for the broadcasts answer (it usually lands with the featured pool), at most 2s;
+	// that way a Live section never pushes featured cards already on screen.
+	let liveWaitOver = $state(false)
+	$effect(() => {
+		const id = setTimeout(() => (liveWaitOver = true), 2000)
+		return () => clearTimeout(id)
+	})
+	const liveKnown = $derived(
+		broadcastsQuery.isReady || broadcastsQuery.isLoadingError || liveWaitOver
 	)
 
 	// Signed in without a cached channel, a skeleton holds its place until we know
@@ -188,7 +202,7 @@
 	<span class="btn chip skeleton" style:width="{width}rem" aria-hidden="true"></span>
 {/snippet}
 {#snippet chipsSkeleton(listItems = false)}
-	{#each [5, 4, 6, 4, 5] as width, i (i)}
+	{#each [8, 7, 9, 7, 8] as width, i (i)}
 		{#if listItems}<li>{@render chip(width)}</li>{:else}{@render chip(width)}{/if}
 	{/each}
 {/snippet}
@@ -235,7 +249,7 @@
 <Seo title={m.home_title({appName})} plain />
 
 <r4-home>
-	<PageHeader wrap>
+	<PageHeader>
 		<nav>
 			<SearchInput
 				bind:value={homeSearch}
@@ -314,15 +328,28 @@
 			{:else if ownTags.length}
 				<ul>
 					{#each ownTags as { value, count } (value)}
-						<li>
+						<li class="btn chip tag-chip">
 							<button
 								type="button"
-								class="btn chip"
 								onclick={() => playChannelTag(value)}
 								title={m.home_tag_play_title({value})}
+								aria-label={m.home_tag_play_title({value})}
 							>
-								#{value} <small>{count}</small>
+								<Icon icon="play-fill" size={14} />
 							</button>
+							<a
+								class="chip-label"
+								href={resolve('/[slug]/tracks', {slug: userChannel.slug}) +
+									`?tags=${encodeURIComponent(value)}`}
+								>#{value}{#if count}<span class="chip-count">{count}</span>{/if}</a
+							>
+							<a
+								href={resolve('/search/tracks') + `?q=${encodeURIComponent('#' + value)}`}
+								title={m.home_tag_search_title({value})}
+								aria-label={m.home_tag_search_title({value})}
+							>
+								<Icon icon="search" size={14} />
+							</a>
 						</li>
 					{/each}
 				</ul>
@@ -368,58 +395,63 @@
 			>
 		</section>
 
-		{#if liveBroadcasts.length}
-			<section>
-				<header>
-					<h2>{m.home_broadcasting()}</h2>
-					<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
-				</header>
-				<ul>
-					{#each liveBroadcasts as broadcast (broadcast.channel_id)}
-						<li><BroadcastCard {broadcast} /></li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-
-		{#if userChannel && followedChannels.length}
-			<section>
-				<header>
-					<h2>{m.home_following()}</h2>
-					<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
-				</header>
-				<ul>
-					{#each followedChannels as channel (channel.id)}
-						<li><ChannelMicroCard {channel} /></li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-
-		<section>
-			<header>
-				<h2>{m.home_featured()}</h2>
-				<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
-			</header>
-			{#if featuredChannels.length}
-				<ul class="grid">
-					{#each featuredChannels as channel (channel.id)}
-						<li><ChannelCard {channel} /></li>
-					{/each}
-				</ul>
-			{:else if !featuredLoaded}
-				<ul class="grid skeleton" aria-hidden="true">
-					{#each Array(featuredCount) as _, i (i)}
-						<li><span></span><span></span></li>
-					{/each}
-				</ul>
-				<p role="status" class="visually-hidden">{m.common_loading()}</p>
+		{#if liveKnown}
+			{#if liveBroadcasts.length}
+				<section>
+					<header>
+						<h2>{m.home_broadcasting()}</h2>
+						<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
+					</header>
+					<ul>
+						{#each liveBroadcasts as broadcast (broadcast.channel_id)}
+							<li><BroadcastCard {broadcast} /></li>
+						{/each}
+					</ul>
+				</section>
 			{/if}
-		</section>
+
+			{#if userChannel && followedChannels.length}
+				<section>
+					<header>
+						<h2>{m.home_following()}</h2>
+						<a href={resolve('/[slug]/following', {slug: userChannel.slug})}>{m.home_see_all()}</a>
+					</header>
+					<ul>
+						{#each followedChannels as channel (channel.id)}
+							<li><ChannelMicroCard {channel} /></li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#if showFeatured}
+				<section>
+					<header>
+						<h2>{m.home_featured()}</h2>
+						<a href={resolve('channels/featured')}>{m.home_explore_all()}</a>
+					</header>
+					{#if featuredChannels.length}
+						<ul class="grid">
+							{#each featuredChannels as channel (channel.id)}
+								<li><ChannelCard {channel} /></li>
+							{/each}
+						</ul>
+					{:else if !featuredLoaded}
+						<ul class="grid skeleton" aria-hidden="true">
+							{#each Array(featuredCount) as _, i (i)}
+								<li><span></span><span></span></li>
+							{/each}
+						</ul>
+						<p role="status" class="visually-hidden">{m.common_loading()}</p>
+					{/if}
+				</section>
+			{/if}
+		{/if}
 	{/if}
 
 	{#if !isSignedIn}
-		{#if stats.channels || stats.tracks || appPresence.count}
+		<!-- After the sections above it have their place, so it never gets pushed down -->
+		{#if liveKnown && (stats.channels || stats.tracks || appPresence.count)}
 			<footer>
 				{#if stats.channels}<a href={resolve('channels/all')}
 						>{m.home_stats_channels({count: stats.channels.toLocaleString()})}</a
@@ -463,12 +495,13 @@
 		gap: var(--space-3);
 		padding-bottom: var(--space-3);
 
+		/* One row for everyone: the search, then anything else, which scrolls sideways */
 		:global(.page-header > nav) {
 			display: flex;
-			flex-wrap: wrap;
 			align-items: center;
 			gap: var(--space-1);
-			width: 100%;
+			flex: 1 1 14rem;
+			min-width: 0;
 		}
 	}
 
@@ -519,9 +552,47 @@
 		margin: 0;
 	}
 
-	/* Visitors' tags keep to one row, so the sticky header has one height from the start */
+	/* Visitors' tags share the search's row and scroll sideways, so the sticky header stays one row */
 	r4-home :global(.page-header > nav[data-tags]) {
+		flex: 2 1 0;
 		flex-wrap: nowrap;
+	}
+
+	/* Play, the tag (its tracks in your channel) and search everywhere, in one chip */
+	.tag-chip {
+		gap: 0;
+		padding-inline: var(--space-1);
+
+		> button,
+		> a:not(.chip-label) {
+			display: inline-grid;
+			place-items: center;
+			min-width: 1.75rem;
+			min-height: 1.75rem;
+			padding: 0;
+			border: 0;
+			border-radius: 50%;
+			background: none;
+			color: var(--gray-10);
+		}
+
+		> .chip-label {
+			padding-inline: var(--space-1);
+			color: inherit;
+			text-decoration: none;
+		}
+
+		@media (hover: hover) and (pointer: fine) {
+			> button:hover,
+			> a:not(.chip-label):hover {
+				background: var(--gray-5);
+				color: inherit;
+			}
+
+			> .chip-label:hover {
+				text-decoration: underline;
+			}
+		}
 	}
 
 	/* Skeletons: the shape of what's coming, at its size */

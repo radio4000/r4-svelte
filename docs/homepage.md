@@ -20,13 +20,13 @@
 
 The homepage is one column of sections, top to bottom:
 
-- **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your top tags (the description's #tags first); a tag plays your tracks with it. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
+- **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your tags: the ones chosen in the description's #tags if it has any, else the most-used, most first. Each tag chip plays your tracks with it, opens them, or searches the tag everywhere. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
 - **Latest tracks**: the newest 7 from the channels you follow, else from everyone, and a link to more. The list keeps the height of 7 rows, so a short or empty feed moves nothing below it.
 - **Live now**: channels broadcasting, the ones you follow first.
 - **Channels you follow**, minus the live ones.
-- **Featured channels**: a daily pick from the quality pool (12, or 20 for visitors).
+- **Featured channels**: a daily pick from the quality pool, 20 for visitors. Signed in, only when you follow no one (12), as a way to find channels; it shows once your follows are in, and as the last section it moves nothing.
 
-Visitors also get popular tags in the header (one row that scrolls sideways), network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
+The sticky header is one row for everyone: the search, and for visitors popular tags beside it that scroll sideways. Visitors also get network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
 
 Each section loads on its own and holds still while it does. A section that is always there reserves its size with a skeleton until its rows arrive. Live and following may not show at all, so they sit below the latest tracks, where turning up pushes nothing on screen. Signed in, the latest tracks wait for your own follows (`authStatus.followsChecked`), so everyone's tracks never show first and then swap out.
 
