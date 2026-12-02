@@ -50,6 +50,7 @@
 	import {leaveBroadcast, resyncBroadcastDeck} from '#lib/broadcast.js'
 	import {channelsCollection} from '#lib/collections/channels.js'
 	import TracksKeepalive from '#lib/components/tracks-keepalive.svelte'
+	import LiveTabMarker from '#lib/components/live-tab-marker.svelte'
 	import {tracksCollection} from '#lib/collections/tracks.js'
 	import {queuePinTargets} from '#lib/collections/keepalive.js'
 	import {channelPresence} from '#lib/presence.svelte.js'
@@ -312,6 +313,7 @@
 			{/each}
 
 			<AppUpdateBanner />
+			<LiveTabMarker />
 
 			<div
 				class="layout"
