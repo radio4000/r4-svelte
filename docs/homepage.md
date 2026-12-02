@@ -21,7 +21,7 @@
 The homepage is one column of sections, top to bottom:
 
 - **Your channel** (signed in): avatar, name, track and follower counts, Play, Add track, Broadcast, and your top tags (the description's #tags first); a tag plays your tracks with it. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
-- **Latest tracks**: from the channels you follow, else from everyone.
+- **Latest tracks**: the newest 7 from the channels you follow, else from everyone, and a link to more. The list keeps the height of 7 rows, so a short or empty feed moves nothing below it.
 - **Live now**: channels broadcasting, the ones you follow first.
 - **Channels you follow**, minus the live ones.
 - **Featured channels**: a daily pick from the quality pool (12, or 20 for visitors).

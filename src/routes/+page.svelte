@@ -45,7 +45,7 @@
 	const FEATURED_COUNT = 12
 	const FEATURED_COUNT_LOGGEDOUT = 20
 	const FEATURED_DAYS = 30
-	const LATEST_COUNT = 20
+	const LATEST_COUNT = 7
 	const TAG_COUNT = 13
 
 	const isSignedIn = $derived(!!appState.user)
@@ -344,17 +344,28 @@
 				>
 			</header>
 			{#if onboardingInFeed}{@render onboarding()}{/if}
-			{#if latestTracks.length}
-				<Tracklist
-					tracks={latestTracks}
-					showSlug
-					playContext
-					playlistTitle={followedSlugs ? m.home_latest_following() : m.home_latest()}
-				/>
-			{:else if latestWaiting || !(latestQuery.isReady || latestQuery.isLoadingError)}
-				{@render rowsSkeleton(LATEST_COUNT)}
-				<p role="status" class="visually-hidden">{m.common_loading()}</p>
-			{/if}
+			<!-- Holds the height of a full preview, so a short or empty feed moves nothing below -->
+			<div class="feed">
+				{#if latestTracks.length}
+					<Tracklist
+						tracks={latestTracks}
+						showSlug
+						playContext
+						playlistTitle={followedSlugs ? m.home_latest_following() : m.home_latest()}
+					/>
+				{:else if latestWaiting || !(latestQuery.isReady || latestQuery.isLoadingError)}
+					{@render rowsSkeleton(LATEST_COUNT)}
+					<p role="status" class="visually-hidden">{m.common_loading()}</p>
+				{:else}
+					<p class="empty">{m.home_latest_empty()}</p>
+				{/if}
+			</div>
+			<a
+				class="more"
+				href={followedSlugs && latestTracks.length
+					? resolve('/explore/tracks/network')
+					: resolve('explore/tracks/recent')}>{m.home_latest_more()}</a
+			>
 		</section>
 
 		{#if liveBroadcasts.length}
@@ -675,6 +686,23 @@
 				'actions actions'
 				'tags tags';
 		}
+	}
+
+	/* Room for LATEST_COUNT track rows: 3.5rem, a 1px border each side and the 2px gap */
+	.feed {
+		min-height: calc(7 * (3.5rem + 4px));
+	}
+
+	.feed > .empty {
+		padding-block: var(--space-3);
+		color: var(--gray-10);
+	}
+
+	section > a.more {
+		display: inline-block;
+		margin-top: var(--space-1);
+		font-size: var(--font-3);
+		color: var(--gray-10);
 	}
 
 	/* The checklist in the feed's place */
