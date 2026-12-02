@@ -253,9 +253,18 @@ export function addDeck(): Deck {
 }
 
 /** Remove a deck by ID. When the last deck is removed, reset to an empty deck 1 that auto-hides. */
+/** Close a deck. A broadcast it carried passes to the next local deck, so it stays on air until the last one closes. */
 export function removeDeck(deckId: number): void {
+	const onAir = appState.decks[deckId]?.broadcasting_channel_id
 	delete appState.decks[deckId]
 	const remainingIds = Object.keys(appState.decks)
+	if (onAir && !remainingIds.some((id) => appState.decks[Number(id)].broadcasting_channel_id)) {
+		const heir = remainingIds
+			.map(Number)
+			.sort((a, b) => a - b)
+			.find((id) => !appState.decks[id].listening_to_channel_id)
+		if (heir !== undefined) appState.decks[heir].broadcasting_channel_id = onAir
+	}
 	if (remainingIds.length === 0) {
 		appState.active_deck_id = 1
 		appState.next_deck_id = 2
