@@ -53,6 +53,12 @@ input[type='url'] {
 		outline: 2px solid var(--accent-9);
 		outline-offset: -2px;
 	}
+
+	/* The browser default grey is under 4.5:1 on --color-control */
+	&::placeholder {
+		color: var(--gray-10);
+		opacity: 1;
+	}
 }
 
 input[type='checkbox'] {

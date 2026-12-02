@@ -249,7 +249,8 @@ button.chip.active,
 .chip-count {
 	font-size: var(--font-2);
 	font-weight: 400;
-	color: light-dark(var(--gray-9), var(--gray-8));
+	/* gray-10 keeps 4.5:1 on --color-control and its hover, light and dark */
+	color: var(--gray-10);
 }
 
 .chip-group > :not(button) {

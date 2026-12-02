@@ -37,6 +37,8 @@ Two tones sit on the page, both clearly off `--gray-1` in light and dark:
 - `--color-card` (`-hover`) for every card: channel, live, track rows, homepage sections
 - `--color-control` (`-hover`), one step stronger, for interface elements: buttons (via `--button-bg`), inputs, selects, chips, tags
 
+Muted text on controls (placeholders, chip counts) uses `--gray-10`, which keeps 4.5:1 on both tones.
+
 Values live in `variables.css`.
 
 ## Typography
