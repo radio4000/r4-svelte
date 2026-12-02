@@ -1,6 +1,6 @@
 <script>
 	/**
-	 * Marks the tab that is broadcasting: a red dot on the favicon and "● " before the title,
+	 * Marks the tab that is broadcasting: a small red badge on the favicon and "● " before the title,
 	 * so it stands out among many tabs. Only a deck in this window sets broadcasting_channel_id,
 	 * so tabs that see the channel live elsewhere stay plain.
 	 */
@@ -12,7 +12,7 @@
 	/** @type {Promise<string> | undefined} */
 	let liveIcon
 
-	/** The favicon with a red dot in its top-right corner, ringed in white for any tab bar. */
+	/** The favicon with a small red badge in its bottom-right corner, ringed in white so it reads at 16px. */
 	function drawLiveIcon(/** @type {string} */ src) {
 		return new Promise((resolve, reject) => {
 			const img = new Image()
@@ -23,14 +23,16 @@
 				const ctx = canvas.getContext('2d')
 				if (!ctx) return reject(new Error('No canvas'))
 				ctx.drawImage(img, 0, 0, size, size)
-				const r = size * 0.24
-				const c = size - r - 2
+				// A dot about a third of the icon wide, with a thin white ring.
+				const r = size / 6
+				const ring = size / 20
+				const c = size - r - ring
 				ctx.beginPath()
-				ctx.arc(c, size - c, r + 4, 0, Math.PI * 2)
+				ctx.arc(c, c, r + ring, 0, Math.PI * 2)
 				ctx.fillStyle = '#fff'
 				ctx.fill()
 				ctx.beginPath()
-				ctx.arc(c, size - c, r, 0, Math.PI * 2)
+				ctx.arc(c, c, r, 0, Math.PI * 2)
 				ctx.fillStyle = '#ff2d2d'
 				ctx.fill()
 				resolve(canvas.toDataURL('image/png'))
