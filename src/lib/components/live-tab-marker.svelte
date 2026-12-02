@@ -12,7 +12,7 @@
 	/** @type {Promise<string> | undefined} */
 	let liveIcon
 
-	/** The favicon with a small red badge in its bottom-right corner, ringed in white so it reads at 16px. */
+	/** The favicon with a small red dot in its bottom-right corner. */
 	function drawLiveIcon(/** @type {string} */ src) {
 		return new Promise((resolve, reject) => {
 			const img = new Image()
@@ -23,13 +23,14 @@
 				const ctx = canvas.getContext('2d')
 				if (!ctx) return reject(new Error('No canvas'))
 				ctx.drawImage(img, 0, 0, size, size)
-				// A dot about a third of the icon wide, with a thin white ring.
-				const r = size / 6
-				const ring = size / 20
+				// A small dot in the corner, ringed in the icon's own background so it stays off the logo.
+				const r = size / 8
+				const ring = size / 32
 				const c = size - r - ring
+				const [red, green, blue] = ctx.getImageData(size - 2, size - 2, 1, 1).data
 				ctx.beginPath()
 				ctx.arc(c, c, r + ring, 0, Math.PI * 2)
-				ctx.fillStyle = '#fff'
+				ctx.fillStyle = `rgb(${red} ${green} ${blue})`
 				ctx.fill()
 				ctx.beginPath()
 				ctx.arc(c, c, r, 0, Math.PI * 2)
