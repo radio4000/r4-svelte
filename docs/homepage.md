@@ -24,7 +24,7 @@ The homepage is one column of sections, top to bottom:
 - **Latest tracks**: the newest 7 from the channels you follow, else from everyone, and a link to more. The list keeps the height of 7 rows, so a short or empty feed moves nothing below it.
 - **Channels you follow**, minus the live ones.
 - **Featured channels**: a daily pick from the quality pool, 20 for visitors. Signed in, only when you follow no one (12), as a way to find channels; it shows once your follows are in, below the feed, so it moves nothing.
-- **Live now**, last: channels broadcasting, the ones you follow first.
+- **Live now**, last: channels broadcasting, the ones you follow first. Each deck's track title links to the track on the channel when it is saved there; an unsaved one, such as a Discogs find, stays plain text.
 
 The sticky header is the same for everyone: the search, on one row. Visitors get popular tags in a row below it that scrolls sideways. Visitors also get network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
 
