@@ -115,9 +115,6 @@
 	<p>{m.track_not_found()}</p>
 {:else}
 	<div class="track-sticky">
-		<ul class="list track-current" class:playing={isTrackPlaying}>
-			<li><TrackCard {track} {canEdit} /></li>
-		</ul>
 		<nav class="track-nav tabs" aria-label={m.track_meta_title()}>
 			<a
 				href={`/${data.slug}/tracks#track-${data.tid}`}
@@ -180,6 +177,9 @@
 				</a>
 			{/if}
 		</nav>
+		<ul class="list track-current" class:playing={isTrackPlaying}>
+			<li><TrackCard {track} {canEdit} /></li>
+		</ul>
 	</div>
 
 	<main class="meta">
@@ -201,7 +201,8 @@
 		overflow-x: auto;
 		align-items: center;
 		gap: 0.5rem;
-		padding: var(--space-1) 0.5rem;
+		/* Same space above the chips as between them and the track card below */
+		padding: 0.75rem 0.5rem 0;
 	}
 
 	.meta {
