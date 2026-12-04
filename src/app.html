@@ -18,6 +18,10 @@
 		/>
 
 		<!-- --gray-1 per scheme; +layout.svelte rewrites both once the app theme is known -->
+		<!-- Installed iOS app: draw the page under the status bar and home indicator,
+		     so they show the app's own background instead of fixed light bars.
+		     .layout pads itself clear with env(safe-area-inset-*). -->
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="theme-color" content="#fefbf7" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#15110b" media="(prefers-color-scheme: dark)" />
 		<!-- Saved theme and sidebar labels, before first paint -->
