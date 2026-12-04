@@ -216,13 +216,13 @@
 
 <Seo title={m.page_title_history()} plain />
 
-<article class="focused constrained">
+<article class="focused history-head">
 	<header>
 		<BackLink href={resolve('/menu')} />
 		<h1>{m.history_title()}</h1>
 	</header>
 
-	<p>
+	<p class="note">
 		{m.history_local_note()}
 		- <a href="/settings/analytics">{m.history_analytics_link()}</a>
 	</p>
@@ -268,7 +268,7 @@
 		</menu>
 
 		{#if !showEvents && plays.length > 0}
-			<div class="controls-row">
+			<div class="toolbar">
 				<SearchInput
 					bind:value={search}
 					placeholder={`${visiblePlays.length}/${plays.length}`}
@@ -283,8 +283,6 @@
 				>
 					{m.history_hide_skipped()}
 				</button>
-			</div>
-			<div class="row filter-row">
 				{#if selectedTags.length || channels.length}
 					<FilterChips
 						{channels}
@@ -337,7 +335,7 @@
 	{#if filteredEvents.length === 0}
 		<p class="focused constrained">{m.history_no_events_filtered({filter: activeFilter ?? ''})}</p>
 	{:else}
-		<article>
+		<article class="events">
 			{#each eventDays as day (day.key)}
 				<h2>{dayLabel(day.items[0].created_at, locale)}</h2>
 				<table>
@@ -458,21 +456,34 @@
 		padding: 0;
 	}
 
-	.controls-row {
+	/* Full width, so the controls line up with the plays list below */
+	.history-head {
+		width: 100%;
+		gap: var(--space-2);
+		margin-block: 0.5rem;
+		padding-inline: 0.5rem;
+	}
+
+	/* Keep the prose at a readable line length */
+	.note {
+		max-width: 44rem;
+		margin: 0;
+		padding-inline: 0.5rem;
+	}
+
+	/* Search, filters and bulk actions share one row on wide screens and wrap on narrow ones */
+	.toolbar {
 		display: flex;
-		/* the search input is wide by default; let the row shrink to the column */
+		flex-wrap: wrap;
 		min-width: 0;
 		align-items: center;
 		gap: var(--space-1);
 		padding-inline: 0.5rem;
-		margin-top: var(--space-2);
-	}
 
-	.filter-row {
-		align-items: center;
-		flex-wrap: wrap;
-		padding-inline: 0.5rem;
-		margin-top: var(--space-1);
+		:global(.search-input) {
+			flex: 1 1 16rem;
+			max-width: 32rem;
+		}
 	}
 
 	.results-actions {
@@ -551,6 +562,10 @@
 	}
 
 	/* Events view (raw log) */
+	.events {
+		padding-inline: 0.5rem;
+	}
+
 	table {
 		width: 100%;
 		border-collapse: collapse;
