@@ -216,6 +216,7 @@
 					</button>
 					<VolumeControl {deckId} />
 					<AutoRadioButton
+						class="auto-live"
 						live
 						drifted={!!deck?.auto_radio_drifted}
 						size={14}
@@ -437,7 +438,9 @@
 			pointer-events: none;
 		}
 
-		.deck-transport > :global(*:not(.play)) {
+		/* Play stays, and so does Auto while the deck is in auto-radio:
+		   it shows the mode and is how to leave or resync it. */
+		.deck-transport > :global(*:not(.play, .auto-live)) {
 			display: none;
 		}
 
