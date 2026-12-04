@@ -301,7 +301,35 @@
 					<PopoverMenu triggerAttachment={tooltip({content: m.common_more()})}>
 						{#snippet trigger()}<Icon icon="options-vertical" />{/snippet}
 						<menu class="nav-vertical">
+							<!-- 1. Playback -->
+							<button type="button" onclick={onPlayAction} disabled={playLoading}>
+								<Icon icon={isChannelPlaying ? 'pause' : 'play-fill'} />
+								{playLabel}
+							</button>
+							<button type="button" onclick={onShuffleAction} disabled={playLoading}>
+								<Icon icon="shuffle" />
+								{shuffleLabel}
+							</button>
+							<button
+								type="button"
+								title={m.common_new_deck_title()}
+								onclick={() => playChannelInNewDeck(displayChannel)}
+							>
+								<Icon icon="sidebar-fill-right" />
+								{m.common_new_deck()}
+							</button>
+							<!-- 2. The channel itself -->
+							<hr />
+							<button
+								type="button"
+								onclick={() => (appState.modal_share = {channel: displayChannel})}
+							>
+								<Icon icon="share" />
+								{m.share_native()}
+							</button>
 							{#if canEdit}
+								<!-- 3. Owner pages -->
+								<hr />
 								<a
 									href={resolve('/[slug]/edit', {slug})}
 									class:active={page.route.id?.startsWith('/[slug]/edit')}
@@ -330,8 +358,9 @@
 									<Icon icon="sparkles" />
 									Doctor
 								</a>
-								<hr />
 							{:else if isLocalChannel(channel?.id)}
+								<!-- 4. Delete, always last -->
+								<hr />
 								<a
 									href={resolve('/[slug]/delete', {slug})}
 									class:active={page.route.id?.startsWith('/[slug]/delete')}
@@ -339,31 +368,7 @@
 									<Icon icon="delete" />
 									{m.channel_delete_heading()}
 								</a>
-								<hr />
 							{/if}
-							<button type="button" onclick={onPlayAction} disabled={playLoading}>
-								<Icon icon={isChannelPlaying ? 'pause' : 'play-fill'} />
-								{playLabel}
-							</button>
-							<button
-								type="button"
-								title={m.common_new_deck_title()}
-								onclick={() => playChannelInNewDeck(displayChannel)}
-							>
-								<Icon icon="sidebar-fill-right" />
-								{m.common_new_deck()}
-							</button>
-							<button type="button" onclick={onShuffleAction} disabled={playLoading}>
-								<Icon icon="shuffle" />
-								{shuffleLabel}
-							</button>
-							<button
-								type="button"
-								onclick={() => (appState.modal_share = {channel: displayChannel})}
-							>
-								<Icon icon="share" />
-								{m.share_native()}
-							</button>
 						</menu>
 					</PopoverMenu>
 				</div>

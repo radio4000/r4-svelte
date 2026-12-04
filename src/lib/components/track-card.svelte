@@ -76,6 +76,10 @@
 
 	const permalink = $derived(`/${track?.slug}/tracks/${track?.id}`)
 	const isRealTrack = $derived(isDbId(track?.id))
+	// The menu's middle group (the track itself) can be empty, e.g. a local track in embed mode
+	const showTrackGroup = $derived(
+		!appState.embed_mode || isRealTrack || Boolean(onLocate) || canEdit
+	)
 	// When a deckLookup is provided (tracklist rows), it already encodes the same
 	// semantics the per-card branches below compute — see tracklist.svelte's builder.
 	const deckInfo = $derived(deckLookup?.get(track?.id))
@@ -278,6 +282,7 @@
 			valign={menuValign ?? 'top'}
 		>
 			<menu class="nav-vertical">
+				<!-- 1. Playback -->
 				<button
 					type="button"
 					role="menuitem"
@@ -320,6 +325,8 @@
 						menu?.close()
 					}}><Icon icon="sidebar-fill-right" />{m.common_new_deck()}</button
 				>
+				<!-- 2. The track itself, in the same order as the deck menu's track group -->
+				{#if showTrackGroup}<hr />{/if}
 				{#if !appState.embed_mode}
 					<button
 						type="button"
@@ -362,6 +369,10 @@
 					<button type="button" role="menuitem" onclick={editTrack}
 						><Icon icon="edit" />{m.common_edit()}</button
 					>
+				{/if}
+				<!-- 3. Delete, always last -->
+				{#if canEdit}
+					<hr />
 					<button
 						type="button"
 						class="menu-delete"
