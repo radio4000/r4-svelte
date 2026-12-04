@@ -64,11 +64,6 @@
 		{/if}
 	{/snippet}
 
-	{#if data.slug}
-		<dt><Icon icon="radio" size={14} /> {m.track_meta_channel()}</dt>
-		<dd><a href={resolve('/[slug]', {slug: data.slug})}>@{data.slug}</a></dd>
-	{/if}
-
 	{#if data.title}
 		<dt><Icon icon="html" size={14} /> {m.track_meta_title()}</dt>
 		<dd>{data.title}</dd>
