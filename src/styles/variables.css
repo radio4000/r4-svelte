@@ -17,6 +17,8 @@
 	--floating-bg: var(--color-interface-elevated);
 	--floating-border: 1px solid var(--color-interface-border);
 	--track-artwork-size: 2.5rem;
+	/* Flush thumbnail in a track row; also the row's minimum height */
+	--track-row-artwork-size: 3.5rem;
 	--shadow-modal: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
 	/* motion: --duration-1 for micro feedback (presses, hovers, exits),
 	   --duration-2 for overlays and larger moves (menus, dialogs) */

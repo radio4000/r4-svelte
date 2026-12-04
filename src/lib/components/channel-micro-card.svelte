@@ -46,7 +46,10 @@
 		align-items: center;
 		gap: var(--space-1);
 		min-height: 1.6rem;
-		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
+		/* Avatar sits flush against the card's left, top and bottom edges;
+		   only the slug side keeps padding. */
+		padding: 0 var(--space-2) 0 0;
+		overflow: hidden;
 		border-radius: var(--border-radius);
 		color: inherit;
 		text-decoration: none;
@@ -85,7 +88,10 @@
 		:global(img, svg) {
 			width: 100%;
 			height: 100%;
-			border-radius: calc(var(--border-radius) - 0.2rem);
+			/* Square so it fills the card's clipped corner. Hosts that strip the
+			   card's border and background set --micro-card-avatar-radius back to
+			   a rounded value, so a bare avatar doesn't look cut off. */
+			border-radius: var(--micro-card-avatar-radius, 0);
 			object-fit: cover;
 		}
 	}

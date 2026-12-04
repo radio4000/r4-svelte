@@ -654,7 +654,8 @@
 			box-sizing: border-box;
 			height: calc(3.5rem + 2px);
 			margin-bottom: 2px;
-			padding-inline: 0.5rem;
+			padding-inline: 0 0.5rem;
+			overflow: hidden;
 			border: 1px solid var(--color-interface-border);
 			border-radius: var(--border-radius);
 
@@ -667,8 +668,9 @@
 
 			/* artwork, then the title */
 			&::before {
-				width: var(--track-artwork-size);
-				height: var(--track-artwork-size);
+				width: var(--track-row-artwork-size);
+				height: 100%;
+				border-radius: 0;
 			}
 
 			&::after {

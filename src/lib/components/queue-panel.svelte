@@ -264,7 +264,7 @@
 	/* Keep text columns aligned when some queue items have no artwork */
 	main :global(.card:not(:has(.artwork)))::before {
 		content: '';
-		flex: 0 0 var(--track-artwork-size);
+		flex: 0 0 calc(var(--track-row-artwork-size) - 0.5rem);
 		align-self: center;
 	}
 

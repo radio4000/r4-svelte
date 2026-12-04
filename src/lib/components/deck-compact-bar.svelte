@@ -118,7 +118,7 @@
 				{#if displayTrack}
 					<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 					<div
-						class="track-panel"
+						class="track-panel track-standalone"
 						onclick={(e) => {
 							if (isMobileViewport()) return
 							if (!trackHref) return
@@ -340,6 +340,7 @@
 
 	:global(.channel-panel .channel-micro-card) {
 		--track-artwork-size: 1rem;
+		--micro-card-avatar-radius: var(--media-radius);
 		flex: 0 1 auto;
 		min-width: 6rem;
 		max-width: max-content;
@@ -403,8 +404,9 @@
 		outline-offset: 0;
 	}
 
-	.track-panel :global(.card) {
+	.track-panel.track-standalone :global(.card) {
 		padding: 0;
+		min-height: 0;
 	}
 
 	.track-panel :global(h3 + p) {
