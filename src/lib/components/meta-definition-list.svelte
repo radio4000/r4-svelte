@@ -18,8 +18,7 @@
 			);
 		display: grid;
 		grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
-		column-gap: var(--space-3);
-		align-items: baseline;
+		align-items: start;
 		margin: 0;
 		font-size: var(--font-4);
 	}
@@ -41,6 +40,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		color: var(--gray-10);
+		padding-inline-end: var(--space-3);
 		white-space: nowrap;
 	}
 
@@ -63,6 +63,7 @@
 
 		.meta-list :global(dt) {
 			padding-block-end: 0;
+			padding-inline-end: 0;
 		}
 
 		.meta-list :global(dd) {
