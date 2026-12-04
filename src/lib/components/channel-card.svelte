@@ -138,16 +138,6 @@
 									? m.common_pause()
 									: m.common_play()}
 						</button>
-						{#if isBroadcasting}
-							<button
-								type="button"
-								role="menuitem"
-								onclick={() => joinBroadcast(appState.active_deck_id, channel.id)}
-							>
-								<Icon icon="signal" />
-								{m.channel_card_join_broadcast()}
-							</button>
-						{/if}
 						<button
 							type="button"
 							role="menuitem"
@@ -157,6 +147,7 @@
 							<Icon icon="sidebar-fill-right" />
 							{m.common_new_deck()}
 						</button>
+						<hr />
 						<button type="button" role="menuitem" onclick={share}>
 							<Icon icon="share" />
 							{m.share_native()}
