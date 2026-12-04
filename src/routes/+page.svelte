@@ -2,8 +2,8 @@
 	/**
 	 * Homepage in sections: your channel, who is live, the latest tracks, who you follow, featured channels.
 	 * Each section loads on its own and holds still while it does: a section that is always there
-	 * reserves its size with a skeleton (Live keeps one card's height, empty or not), and the one
-	 * that may not show (following) sits below the latest tracks, so turning up never pushes what is on screen.
+	 * reserves its size with a skeleton. Live shows only when someone is live, and following sits
+	 * below the latest tracks, so turning up never pushes what is on screen but someone going live.
 	 */
 	import {goto} from '$app/navigation'
 	import {resolve} from '$app/paths'
@@ -168,9 +168,6 @@
 	const featuredChannels = $derived(
 		pickFeatured(featuredPool, {count: featuredCount, seed: dailySeed()})
 	)
-
-	// Until the broadcasts answer, Live shows a placeholder of the same height
-	const liveKnown = $derived(broadcastsQuery.isReady || broadcastsQuery.isLoadingError)
 
 	// Signed in without a cached channel, a skeleton holds its place until we know
 	const channelKnown = $derived(!isSignedIn || !!userChannel || authStatus.channelChecked)
@@ -351,29 +348,18 @@
 
 	{#if onboardingTop}{@render onboarding()}{/if}
 
-	<!-- Live is what is most special here, so it comes first, always at one card's height:
-	     a placeholder while it loads and a calm line when no one is live, so it never moves what is below -->
-	{#if channelKnown}
+	<!-- Live is what is most special here, so it comes first, and only when someone is live -->
+	{#if channelKnown && liveBroadcasts.length}
 		<section data-live>
 			<header>
 				<h2>{m.home_broadcasting()}</h2>
 				<a href={resolve('channels/broadcasting')}>{m.home_see_all()}</a>
 			</header>
-			{#if liveBroadcasts.length}
-				<ul>
-					{#each liveBroadcasts as broadcast (broadcast.channel_id)}
-						<li><BroadcastCard {broadcast} /></li>
-					{/each}
-				</ul>
-			{:else if !liveKnown}
-				<div class="live-empty skeleton" aria-hidden="true"></div>
-				<p role="status" class="visually-hidden">{m.common_loading()}</p>
-			{:else}
-				<div class="live-empty">
-					<p>{m.home_live_empty()}</p>
-					{#if userChannel}<p>{m.home_live_empty_hint()}</p>{/if}
-				</div>
-			{/if}
+			<ul>
+				{#each liveBroadcasts as broadcast (broadcast.channel_id)}
+					<li><BroadcastCard {broadcast} /></li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
@@ -778,40 +764,6 @@
 				'avatar title'
 				'actions actions'
 				'tags tags';
-		}
-	}
-
-	/* One broadcast card's height (9.8rem, the same for any deck count), whether loading, empty or live,
-	   so nothing below moves */
-	[data-live] > ul,
-	.live-empty {
-		min-height: 9.8rem;
-	}
-
-	.live-empty {
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		align-items: center;
-		gap: var(--space-1);
-		padding: var(--space-2);
-		border: 1px dashed var(--color-interface-border);
-		border-radius: var(--border-radius);
-		color: var(--gray-10);
-		text-align: center;
-
-		p {
-			margin: 0;
-		}
-
-		p + p {
-			font-size: var(--font-3);
-		}
-
-		&.skeleton {
-			border-style: solid;
-			border-color: transparent;
-			background: var(--skeleton);
 		}
 	}
 
