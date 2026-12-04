@@ -5,10 +5,11 @@
 	import {analyzeChannel} from './spam-detector.js'
 	import {sdk} from '@radio4000/sdk'
 	import {spamDecisionsCollection} from '#lib/collections/spam-decisions.js'
-	import {createQuery} from '@tanstack/svelte-query'
+	import {createQuery, keepPreviousData} from '@tanstack/svelte-query'
 	import {normalizeTrackMedia} from '#lib/collections/tracks.js'
 	import {appState} from '#lib/app-state.svelte.js'
 	import AdminCodeDialog from './admin-code-dialog.svelte'
+	import {splitReview} from './review.js'
 
 	const MAX_TRACK_COUNT = 10
 	const MIN_CONFIDENCE = 0.5
@@ -75,9 +76,8 @@
 		new Set(quarantined.flatMap((account) => account.channel_slugs))
 	)
 
-	const allChannels = $derived(
-		(channelsQuery.data ?? []).filter((ch) => ch.slug && !quarantinedSlugs.has(ch.slug))
-	)
+	const review = $derived(splitReview(channelsQuery.data ?? [], quarantinedSlugs))
+	const allChannels = $derived(review.channels)
 	// A disabled query stays pending: wait for the quarantined accounts only as an admin.
 	const loading = $derived(channelsQuery.isPending || (isAdmin && quarantinedQuery.isPending))
 	const error = $derived(channelsQuery.error?.message ?? quarantinedQuery.error?.message ?? null)
@@ -85,7 +85,9 @@
 	// Fetch tracks for every candidate channel, grouped by slug. Supabase encodes `.in()`
 	// filters in the URL, so split slug batches to avoid URI-too-long/CORS-looking failures.
 	// `channels_with_tracks` only has track_count — the actual rows come from `channel_tracks`.
-	const slugs = $derived(allChannels.map((ch) => ch.slug).filter(Boolean))
+	// The slugs include quarantined channels, see splitReview, and a new key (new channels)
+	// keeps the previous tracks until its own arrive.
+	const slugs = $derived(review.trackSlugs)
 
 	const tracksQuery = createQuery(() => ({
 		queryKey: ['spam-angel', 'tracks', slugs],
@@ -94,7 +96,8 @@
 			return fetchTracksForSlugs(slugs)
 		},
 		enabled: slugs.length > 0,
-		staleTime: 5 * 60 * 1000
+		staleTime: 5 * 60 * 1000,
+		placeholderData: keepPreviousData
 	}))
 
 	const tracksBySlug = $derived.by(() => {
