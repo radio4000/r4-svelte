@@ -486,8 +486,6 @@
 	"home_latest_empty": "No tracks yet from the channels you follow.",
 	"home_latest_following": "Latest from channels you follow",
 	"home_latest_more": "More tracks",
-	"home_live_empty": "Nobody's live right now.",
-	"home_live_empty_hint": "Play your radio and press Broadcast to go live.",
 	"home_onboarding_add_image": "Add an image to your channel",
 	"home_onboarding_add_track": "Add your first track",
 	"home_onboarding_close": "Close",
