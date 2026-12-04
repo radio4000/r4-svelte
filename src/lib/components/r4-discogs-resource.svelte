@@ -652,7 +652,7 @@
 	/* Keep text aligned with rows that have artwork by reserving the same slot */
 	.tracklist-item:not(.has-video) :global(.card)::before {
 		content: '';
-		flex: 0 0 var(--track-artwork-size);
+		flex: 0 0 calc(var(--track-row-artwork-size) - 0.5rem);
 		align-self: center;
 	}
 

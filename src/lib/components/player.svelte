@@ -652,7 +652,7 @@
 
 		<!-- 4. Channel/track info + mode info -->
 		<footer
-			class="track-panel"
+			class="track-panel track-standalone"
 			class:active-track={Boolean(displayTrack) && !(isListeningToBroadcast && broadcastingChannel)}
 			onclick={() => (appState.active_deck_id = deckId)}
 		>
@@ -825,6 +825,7 @@
 	}
 
 	.header-channel :global(.channel-micro-card) {
+		--micro-card-avatar-radius: var(--media-radius);
 		flex: 0 1 auto;
 		max-width: 100%;
 		background: none;

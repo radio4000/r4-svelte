@@ -427,9 +427,11 @@
 		display: flex;
 		flex-flow: row nowrap;
 		gap: 0 0.5rem;
-		padding: 0.5rem 0 0.5rem 0.5rem;
+		/* No padding: artwork runs flush to the row's top, bottom and left
+		   edges, and .text carries its own padding instead. */
+		padding: 0;
 		line-height: 1.2;
-		min-height: 53px; /* = same height with/without description */
+		min-height: var(--track-row-artwork-size); /* = same height with/without description */
 		min-width: 0;
 		color: inherit;
 		cursor: var(--interactive-cursor, pointer);
@@ -437,15 +439,24 @@
 		border: 0;
 	}
 
+	/* Flush thumbnail: as tall as the row, square at the row's normal height.
+	   Its outer corners follow the row's own rounding (inherited down from the
+	   article), so it also works in flush lists where rows lose their radius. */
 	.artwork {
-		aspect-ratio: 1/1;
-		width: var(--track-artwork-size);
-		width: 2.5rem;
+		width: var(--track-row-artwork-size);
+		min-height: var(--track-row-artwork-size);
 		object-fit: cover;
 		object-position: center;
-		align-self: center;
-		border-radius: var(--media-radius);
+		align-self: stretch;
+		border-radius: 0;
+		border-start-start-radius: inherit;
+		border-end-start-radius: inherit;
 		flex-shrink: 0;
+	}
+
+	.card,
+	.artwork-trigger {
+		border-radius: inherit;
 	}
 
 	.artwork-trigger {
@@ -455,7 +466,8 @@
 		box-shadow: none;
 		min-width: 0;
 		min-height: 0;
-		border-radius: var(--media-radius);
+		display: flex;
+		align-self: stretch;
 		overflow: hidden;
 		flex-shrink: 0;
 	}
@@ -484,6 +496,37 @@
 		justify-content: center;
 		min-width: 0;
 		gap: 0;
+		padding-block: 0.5rem;
+	}
+
+	/* No artwork in front: keep the text off the row's left edge */
+	.text:first-child {
+		padding-left: 0.5rem;
+	}
+
+	/* Outside a list row (the decks' now-playing track) there's no card edge to
+	   sit against, so keep the small, rounded, centered thumbnail. */
+	:global(.track-standalone) {
+		.card {
+			padding: 0.5rem 0 0.5rem 0.5rem;
+			min-height: 53px;
+		}
+
+		.text {
+			padding: 0;
+		}
+
+		.artwork-trigger {
+			align-self: center;
+		}
+
+		.artwork {
+			width: var(--track-artwork-size);
+			min-height: 0;
+			aspect-ratio: 1;
+			align-self: center;
+			border-radius: var(--media-radius);
+		}
 	}
 
 	.title {

@@ -239,7 +239,9 @@
 			display: grid;
 			grid-template-columns: 5rem 1fr auto;
 			align-items: stretch;
-			padding: 0.5rem;
+			/* Image flush against the row's left, top and bottom; only the text
+			   side is padded (see .body). */
+			padding: 0 0.5rem 0 0;
 			gap: 0 0.75rem;
 			/* Rows now carry their own border — a little breathing room keeps
 			   adjacent borders from reading as one merged line. */
@@ -260,8 +262,8 @@
 
 		:global(.list) & {
 			grid-column: 1;
-			align-self: center;
-			border-radius: var(--border-radius);
+			align-self: start;
+			border-radius: 0;
 		}
 
 		:global(button) {
@@ -275,8 +277,11 @@
 			color: white;
 		}
 
+		/* The figure does the clipping, so the image itself stays square and
+		   reaches the card's edges with no rounded gap at the bottom. */
 		:global(img),
 		:global(.fallback) {
+			border-radius: 0;
 			transition: transform var(--duration-2) var(--ease-out);
 		}
 
@@ -324,7 +329,7 @@
 			flex-direction: row;
 			align-items: stretch;
 			flex-wrap: wrap;
-			padding: 0;
+			padding: 0.5rem 0;
 		}
 	}
 
