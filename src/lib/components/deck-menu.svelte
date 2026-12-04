@@ -6,7 +6,12 @@
 	import {leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
 	import {leaveBroadcast} from '#lib/broadcast-teardown.js'
 	import {followsClock} from '#lib/player/deck-mode.js'
-	import {isGroupControlDeck, sortedListeningDeckIds} from '#lib/deck.js'
+	import {
+		deckHistoryChannels,
+		historySearch,
+		isGroupControlDeck,
+		sortedListeningDeckIds
+	} from '#lib/deck.js'
 	import {trackAddSearchParams} from '#lib/track-add.js'
 	import Icon from '#lib/components/icon.svelte'
 	import * as m from '#lib/paraglide/messages.js'
@@ -25,6 +30,8 @@
 	} = $props()
 
 	let deck = $derived(appState.decks[deckId])
+	// Plays don't record their deck, so a deck's history is its channels' plays
+	let historyHref = $derived(resolve('/history') + historySearch(deckHistoryChannels(deck)))
 	let isListeningToBroadcast = $derived(Boolean(deck?.listening_to_channel_id))
 	let listeningDeckIds = $derived(sortedListeningDeckIds(appState.decks))
 	let isListeningGroupControlDeck = $derived(isGroupControlDeck(deck, deckId, listeningDeckIds))
@@ -162,6 +169,10 @@
 	{/if}
 
 	{#if !appState.embed_mode}
+		<a href={historyHref} onclick={() => closeMenu?.()}>
+			<Icon icon="history" />
+			{m.nav_history()}
+		</a>
 		<a href={resolve('/settings/player')} onclick={() => closeMenu?.()}>
 			<Icon icon="settings" />
 			{m.settings_player()}

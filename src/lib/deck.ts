@@ -138,3 +138,23 @@ export function isGroupControlDeck(
 export function showPlayerParam(url: ReadonlyURL): boolean {
 	return url.searchParams.get('player') !== 'false'
 }
+
+/**
+ * Channels a deck holds: its view's channels, else the current track's channel.
+ * Plays don't record which deck played them (deck numbers are reused), so a deck's
+ * history is the plays from the channels it holds.
+ */
+export function deckHistoryChannels(deck: Deck | undefined): string[] {
+	if (!deck) return []
+	const fromView = deck.view?.sources.flatMap((s) => s.channels ?? []) ?? []
+	const slugs = fromView.length ? fromView : deck.playlist_slug ? [deck.playlist_slug] : []
+	return [...new Set(slugs)]
+}
+
+/** Query string for /history narrowed to some channels, e.g. `?channel=a&channel=b`. */
+export function historySearch(channels: string[]): string {
+	const params = new URLSearchParams()
+	for (const slug of channels) params.append('channel', slug)
+	const query = params.toString()
+	return query ? `?${query}` : ''
+}

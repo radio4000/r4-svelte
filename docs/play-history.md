@@ -31,7 +31,7 @@ Local only, in localStorage under `r5-capture-events`. No sync to remote — you
 
 ## History page
 
-`/history` shows `player:track_play` events as track rows, grouped by day, each paired with its `player:track_end` via `play_id` for duration and skipped. Rows use the loaded track when there is one, else a stub from the event (`routes/history/history-plays.ts`). Search, tags and "hide skipped" narrow the list; Play, Queue and New deck load what is shown. The raw log of every event is under `?view=events`. `/stats` aggregates the same data for listening statistics.
+`/history` shows `player:track_play` events as track rows, grouped by day, each paired with its `player:track_end` via `play_id` for duration and skipped. Rows use the loaded track when there is one, else a stub from the event (`routes/history/history-plays.ts`). Search, tags and "hide skipped" narrow the list; Play, Queue and New deck load what is shown. `?channel=slug` (repeatable) narrows to plays from those channels; each deck menu's History links there with the deck's channels (its view's, else the current track's). Plays don't record which deck played them, so that is the closest per-deck view. The raw log of every event is under `?view=events`. `/stats` aggregates the same data for listening statistics.
 
 ## Play count threshold
 

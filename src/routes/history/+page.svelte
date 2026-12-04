@@ -68,6 +68,15 @@
 		return toHistoryPlays(playEvents, (id) => tracksCollection.get(id))
 	})
 
+	// ?channel=a&channel=b narrows to those channels; a deck menu's History link sets it.
+	let channels = $derived(page.url.searchParams.getAll('channel'))
+	function removeChannel(slug: string) {
+		const url = new URL(page.url.href)
+		url.searchParams.delete('channel')
+		for (const s of channels) if (s !== slug) url.searchParams.append('channel', s)
+		goto(url, {replace: true, reset: false})
+	}
+
 	let search = $state('')
 	let selectedTags = $state<string[]>([])
 	let hideSkipped = $state(false)
@@ -90,11 +99,14 @@
 		new Set(plays.filter((p) => isSkipped(p, endDataByPlayId.get(p.id))).map((p) => p.id))
 	)
 
-	let isFiltering = $derived(Boolean(search.trim()) || selectedTags.length > 0 || hideSkipped)
+	let isFiltering = $derived(
+		Boolean(search.trim()) || selectedTags.length > 0 || hideSkipped || channels.length > 0
+	)
 	let visiblePlays = $derived(
 		isFiltering
 			? plays.filter(
 					(p) =>
+						(!channels.length || channels.includes(p.track.slug ?? '')) &&
 						(!hideSkipped || !skippedIds.has(p.id)) &&
 						matchesSearch(p.track, search) &&
 						selectedTags.every((tag) => p.track.tags?.includes(tag))
@@ -104,7 +116,14 @@
 	let playDays = $derived(groupByDay(visiblePlays))
 	let visibleIds = $derived(playlistIds(visiblePlays))
 	let playlistTitle = $derived(
-		[m.nav_history(), search.trim(), ...selectedTags.map((t) => `#${t}`)].filter(Boolean).join(' ')
+		[
+			m.nav_history(),
+			...channels.map((s) => `@${s}`),
+			search.trim(),
+			...selectedTags.map((t) => `#${t}`)
+		]
+			.filter(Boolean)
+			.join(' ')
 	)
 
 	// Highlight rows whose track sits on a deck, like Tracklist does
@@ -266,8 +285,13 @@
 				</button>
 			</div>
 			<div class="row filter-row">
-				{#if selectedTags.length}
-					<FilterChips tags={selectedTags} onRemoveTag={toggleTag} />
+				{#if selectedTags.length || channels.length}
+					<FilterChips
+						{channels}
+						tags={selectedTags}
+						onRemoveChannel={removeChannel}
+						onRemoveTag={toggleTag}
+					/>
 				{/if}
 				{#if visibleIds.length}
 					<menu class="results-actions">
