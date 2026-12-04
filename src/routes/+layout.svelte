@@ -40,6 +40,7 @@
 		applyBorders
 	} from '#lib/ui-prefs.svelte.js'
 	import {logger} from '#lib/logger.js'
+	import {registerWebMcpTools} from '#lib/webmcp.js'
 	import {span} from '#lib/perf.js'
 	import * as m from '#lib/paraglide/messages.js'
 	import {getLocale, setLocale, locales, isLocale} from '#lib/paraglide/runtime.js'
@@ -165,6 +166,8 @@
 			appState.language = currentLocale
 		}
 	})
+
+	onMount(registerWebMcpTools)
 
 	const scrollPositions = new SvelteMap()
 
