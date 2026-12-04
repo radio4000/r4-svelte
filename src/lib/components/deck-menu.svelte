@@ -41,6 +41,20 @@
 		return listeningDeckIds.some((id) => Boolean(appState.decks[id]?.video_mix))
 	})
 
+	// Groups show in this order at every deck size, each only when it has
+	// items, with a rule between them.
+	let showTrackGroup = $derived(
+		Boolean(compact && track && (trackHref || !appState.embed_mode || canEditTrack))
+	)
+	let showAutoRadio = $derived(
+		Boolean(deck?.auto_radio || (autoRadioAvailable && !isListeningToBroadcast))
+	)
+	let showVideoMix = $derived(isListeningToBroadcast && hasListeningMultiDeck)
+	let showModeGroup = $derived(showAutoRadio || showVideoMix)
+	let showViewGroup = $derived(!compact)
+	let showLinksGroup = $derived(!appState.embed_mode)
+	let showEndGroup = $derived(!isListeningToBroadcast || isListeningGroupControlDeck)
+
 	let isFullscreen = $state(false)
 	$effect(() => {
 		const handler = () => (isFullscreen = !!document.fullscreenElement)
@@ -104,22 +118,23 @@
 </script>
 
 <menu class="nav-vertical">
-	{#if compact && track}
-		{#if trackHref}
-			<a href={trackHref} title={m.track_go_to()} onclick={() => closeMenu?.()}>
-				<Icon icon="circle-info" />
-				{m.common_open()}
-			</a>
-			<button type="button" onclick={shareTrack}>
-				<Icon icon="share" />
-				{m.share_native()}
-			</button>
-		{/if}
+	<!-- 1. The playing track (compact decks; full decks have the track card's menu) -->
+	{#if showTrackGroup}
 		{#if !appState.embed_mode}
 			<button type="button" title={m.track_add_to_radio()} onclick={addToRadio}>
 				<Icon icon="add" />
 				{m.common_add()}
 			</button>
+		{/if}
+		{#if trackHref}
+			<button type="button" onclick={shareTrack}>
+				<Icon icon="share" />
+				{m.share_native()}
+			</button>
+			<a href={trackHref} title={m.track_go_to()} onclick={() => closeMenu?.()}>
+				<Icon icon="circle-info" />
+				{m.common_open()}
+			</a>
 		{/if}
 		{#if canEditTrack}
 			<button type="button" onclick={editTrack}>
@@ -129,7 +144,48 @@
 		{/if}
 	{/if}
 
-	{#if !compact}
+	<!-- 2. How the deck plays -->
+	{#if showModeGroup}
+		{#if showTrackGroup}<hr />{/if}
+		{#if deck?.auto_radio}
+			<button
+				class="active"
+				title={m.auto_radio_leave()}
+				onclick={() => {
+					leaveAutoRadio(deckId)
+					closeMenu?.()
+				}}
+			>
+				<Icon icon="infinite" />
+				{m.common_auto()}
+			</button>
+		{:else if showAutoRadio}
+			<button
+				title={m.auto_radio_join()}
+				onclick={() => {
+					rejoinAutoRadio(deckId)
+					closeMenu?.()
+				}}
+			>
+				<Icon icon="infinite" />
+				{m.common_auto()}
+			</button>
+		{/if}
+		{#if showVideoMix}
+			<button
+				onclick={toggleListeningVideoMix}
+				class:active={listeningVideoMixActive}
+				data-no-close
+			>
+				<Icon icon="gradient" />
+				{m.deck_menu_video_mix()}
+			</button>
+		{/if}
+	{/if}
+
+	<!-- 3. What the deck shows (full decks only) -->
+	{#if showViewGroup}
+		{#if showTrackGroup || showModeGroup}<hr />{/if}
 		<button
 			onclick={() => toggleVideo(deckId)}
 			class:active={!deck?.hide_video_player}
@@ -148,15 +204,6 @@
 				{deck?.hide_queue_panel ? m.queue_hidden() : m.queue_visible()}
 			</button>
 		{/if}
-	{/if}
-	{#if isListeningToBroadcast && hasListeningMultiDeck}
-		<button onclick={toggleListeningVideoMix} class:active={listeningVideoMixActive} data-no-close>
-			<Icon icon="gradient" />
-			{m.deck_menu_video_mix()}
-		</button>
-	{/if}
-
-	{#if !compact}
 		<button
 			class:active={isFullscreen}
 			title={isFullscreen ? m.player_exit_full_screen() : undefined}
@@ -168,7 +215,9 @@
 		</button>
 	{/if}
 
-	{#if !appState.embed_mode}
+	<!-- 4. Pages about this deck -->
+	{#if showLinksGroup}
+		{#if showTrackGroup || showModeGroup || showViewGroup}<hr />{/if}
 		<a href={historyHref} onclick={() => closeMenu?.()}>
 			<Icon icon="history" />
 			{m.nav_history()}
@@ -179,41 +228,20 @@
 		</a>
 	{/if}
 
-	{#if deck?.auto_radio}
-		<button
-			class="active"
-			title={m.auto_radio_leave()}
-			onclick={() => {
-				leaveAutoRadio(deckId)
-				closeMenu?.()
-			}}
-		>
-			<Icon icon="infinite" />
-			{m.common_auto()}
-		</button>
-	{:else if autoRadioAvailable && !isListeningToBroadcast}
-		<button
-			title={m.auto_radio_join()}
-			onclick={() => {
-				rejoinAutoRadio(deckId)
-				closeMenu?.()
-			}}
-		>
-			<Icon icon="infinite" />
-			{m.common_auto()}
-		</button>
-	{/if}
-
-	{#if !isListeningToBroadcast}
-		<button class="close-deck" onclick={closeDeck}>
-			<Icon icon="close" />
-			{m.player_tooltip_close_deck()}
-		</button>
-	{:else if isListeningGroupControlDeck}
-		<!-- Leaving closes every deck tuned to the broadcast -->
-		<button class="close-deck" onclick={() => leaveBroadcast(deckId)}>
-			<Icon icon="close" />
-			{m.broadcasts_leave()}
-		</button>
+	<!-- 5. End the deck, always last -->
+	{#if showEndGroup}
+		{#if showTrackGroup || showModeGroup || showViewGroup || showLinksGroup}<hr />{/if}
+		{#if !isListeningToBroadcast}
+			<button class="close-deck" onclick={closeDeck}>
+				<Icon icon="close" />
+				{m.player_tooltip_close_deck()}
+			</button>
+		{:else}
+			<!-- Leaving closes every deck tuned to the broadcast -->
+			<button class="close-deck" onclick={() => leaveBroadcast(deckId)}>
+				<Icon icon="close" />
+				{m.broadcasts_leave()}
+			</button>
+		{/if}
 	{/if}
 </menu>
