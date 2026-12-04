@@ -13,17 +13,17 @@ Deleting on sight is too aggressive — false positives hurt real users and the 
 The database does the moderation. Quarantine is the one way, and it acts on the account behind a channel slug, all of its channels included. Details in radio4000/supabase `docs/moderation.md`.
 
 - **Admins** have `"admin": true` in their `app_metadata`, set by the database owners in the dashboard SQL editor. No client holds the service role key.
-- **A code (2FA)**: to quarantine or release, admins also type a code from their authenticator app, valid 15 minutes, so that an admin's radio left signed in can't. Admins add the app in their account settings (`/account/2fa`); the page asks for a code when the database answers `admin code needed` (`admin-code-dialog.svelte`). Other accounts never see 2FA.
+- **A code (2FA)**: to quarantine or release, admins also type a code from their authenticator app, valid 15 minutes, so that an admin's radio left signed in can't. Admins add the app in their account settings (`/account/2fa`); the page asks for a code when the database answers `admin code needed` (`src/routes/spam/admin-code-dialog.svelte`). Other accounts never see 2FA.
 - **Quarantine** (`quarantine_user_by_channel_slug`) stamps `quarantined_at` on all the account's channels and blocks its sign in for 30 days. Only admins can read a stamped channel, so its tracks drop out of every view and its follows drop out of the SDK, which both join channels. A raw `tracks` or `channel_track` read by id still finds a track until the purge.
 - **Release** (`release_user_by_channel_slug`) undoes it.
 - **Purge**: a daily job deletes accounts quarantined for more than 30 days.
 - **Queue** (`quarantined_accounts`): each quarantined account, its channels, who quarantined it, and when it will be purged.
 
-## The `/docs/spam-angel` page
+## The `/spam` page
 
-Everyone can review; only admins quarantine, and only they see the Quarantined column. `spam-detector.js` scores channels with fewer than 10 tracks (spam words, links that aren't music), and you review them with the keyboard: `s` quarantines the channel's account (admins), `e` keeps it, `u` undoes the last one (releasing a quarantine).
+[Open it](/spam). Everyone can review; only admins quarantine, and only they see the Quarantined tab. `spam-detector.js` scores channels with fewer than 10 tracks (spam words, links that aren't music), and you review them with the keyboard: `s` quarantines the channel's account (admins), `e` keeps it, `u` undoes the last one (releasing a quarantine).
 
-The Quarantined column comes from the database, whoever quarantined the accounts, with their deletion day and a Release button. Kept channels stay in this browser.
+The Quarantined tab comes from the database, whoever quarantined the accounts, with their deletion day and a Release button. Kept channels stay in this browser.
 
 ## Owner experience
 
