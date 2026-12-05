@@ -7,10 +7,14 @@
 
 <script>
 	/**
-	 * What the homepage adds below your channel card while you broadcast from this tab: what is
-	 * on air and how long it has left, how long you have been live, who is listening, the link
-	 * to share, re-posts of your tracks, what comes next in the broadcast deck's queue and what
-	 * played since you went live. Stop and Auto are on the card.
+	 * What the homepage adds below your channel card while you broadcast from this tab: who is
+	 * listening, how long you have been live, what played and the link to share; re-posts of
+	 * your tracks; what comes next on each deck on air; what played since you went live. What
+	 * each deck plays now is on the decks themselves, Stop and Auto on the card.
+	 *
+	 * The broadcast sends every local deck that isn't listening to someone else (see
+	 * getBroadcastDeckState in broadcast.js), playing or paused, and listeners open one deck for
+	 * each. So every such deck is on air here too; with one, nothing says "Deck 1".
 	 */
 	import {resolve} from '$app/paths'
 	import {eq, inArray} from '@tanstack/db'
@@ -22,31 +26,27 @@
 	import {getTrackWithMeta, tracksCollection, watchTracks} from '#lib/collections/tracks.js'
 	import {daysAgoIso, formatDuration} from '#lib/dates.js'
 	import {getLocale} from '#lib/paraglide/runtime.js'
-	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
+	import {sortedDeckIds} from '#lib/deck.js'
 	import {getActiveQueue} from '#lib/player/queue.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import {channelUrl, copyToClipboard} from '#lib/share.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {isDbId} from '#lib/utils.js'
 	import Icon from '#lib/components/icon.svelte'
-	import TrackCard from '#lib/components/track-card.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 	import {toHistoryPlays} from './history/history-plays.js'
 	import {upcomingSchedule} from './on-air-schedule.js'
 	import {sessionPlays} from './on-air-session.js'
+	import {buildLane} from './on-air-timeline.js'
+	import Timeline from './on-air-timeline.svelte'
 
 	/** Recent play and end events looked through for this session's: about 500 plays */
 	const SESSION_SCAN = 1000
 	const MENTIONS_COUNT = 5
 	const MENTIONS_DAYS = 7
 
-	/** @type {{channel: import('#lib/types.js').Channel, deckId: number}} */
-	let {channel, deckId} = $props()
-
-	const deck = $derived(appState.decks[deckId])
-	// deckId is fixed for this component's life: the homepage keys it on the deck
-	// svelte-ignore state_referenced_locally
-	const display = createDeckDisplay(deckId)
+	/** @type {{channel: import('#lib/types.js').Channel}} */
+	let {channel} = $props()
 
 	let now = $state(Date.now())
 	$effect(() => {
@@ -74,13 +74,18 @@
 				})
 	)
 
-	const duration = $derived(
-		Number.isFinite(deck?.media_duration) && (deck?.media_duration ?? 0) > 0
-			? /** @type {number} */ (deck?.media_duration)
-			: (display.displayTrack?.duration ?? NaN)
+	// The decks on air, in the order the broadcast sends them and listeners open them
+	const decks = $derived(
+		sortedDeckIds(appState.decks)
+			.map((id) => appState.decks[id])
+			.filter((d) => d && !d.listening_to_channel_id)
 	)
-	const position = $derived(deck?.media_current_time ?? 0)
-	const remaining = $derived(Number.isFinite(duration) ? Math.max(0, duration - position) : NaN)
+	const multi = $derived(decks.length > 1)
+	/** "Deck 2", by its place among the decks on air @param {number | undefined} id */
+	function deckLabel(id) {
+		const at = decks.findIndex((d) => d.id === id)
+		return at === -1 ? '' : m.broadcasts_deck_label({number: at + 1})
+	}
 
 	$effect(() => {
 		watchPresence(channel.slug)
@@ -109,19 +114,34 @@
 		return duration ? {...track, duration} : track
 	}
 
-	// Up next as a possible schedule: the order next() plays (see on-air-schedule.ts), each
-	// starting when the ones before it have played. Counts from the current track's end.
-	const schedule = $derived(
-		upcomingSchedule(
-			getActiveQueue(deck),
-			deck?.playlist_track,
-			scheduledTrack,
-			now + (Number.isFinite(remaining) ? remaining * 1000 : 0),
-			{startKnown: Number.isFinite(remaining)}
-		)
+	// Up next per deck, as a possible schedule: the order next() plays (see on-air-schedule.ts),
+	// from the end of the deck's current track, each starting when the ones before it have played
+	const schedules = $derived(
+		decks.map((deck) => {
+			const track = deck.playlist_track ? scheduledTrack(deck.playlist_track) : undefined
+			const duration =
+				deck.media_duration && Number.isFinite(deck.media_duration)
+					? deck.media_duration
+					: (track?.duration ?? NaN)
+			const remaining = Number.isFinite(duration)
+				? Math.max(0, duration - (deck.media_current_time ?? 0))
+				: NaN
+			const slots = upcomingSchedule(
+				getActiveQueue(deck),
+				deck.playlist_track,
+				scheduledTrack,
+				now + (Number.isFinite(remaining) ? remaining * 1000 : 0),
+				{startKnown: Number.isFinite(remaining), max: multi ? 8 : 20}
+			)
+			return {
+				deck,
+				track,
+				remaining,
+				slots,
+				unknown: slots.some((s) => s.earliest || (!s.duration && !s.skip))
+			}
+		})
 	)
-	const longest = $derived(Math.max(1, ...schedule.map((s) => s.duration ?? 0)))
-	const scheduleUnknown = $derived(schedule.some((s) => s.earliest || (!s.duration && !s.skip)))
 	const clock = $derived(new Intl.DateTimeFormat(getLocale(), {hour: '2-digit', minute: '2-digit'}))
 
 	// What played on air since going live, newest first (see on-air-session.ts). The same track
@@ -134,12 +154,58 @@
 			.limit(SESSION_SCAN)
 	)
 	// A track saved as unplayable, the one the deck stopped on, never reached the air either
+	const sessionEvents = $derived(session ? sessionPlays(eventsQuery.data ?? [], session) : [])
 	const played = $derived(
-		session
-			? toHistoryPlays(sessionPlays(eventsQuery.data ?? [], session), scheduledTrack).filter(
-					(play) => !play.track.playback_error
+		toHistoryPlays(sessionEvents, scheduledTrack).filter((play) => !play.track.playback_error)
+	)
+	// Which deck each play was on (plays record it since this change), and which plays are on now:
+	// the newest on each deck, while that deck still has its track
+	const playDeck = $derived(
+		new Map(
+			sessionEvents.map((e) => [e.id, /** @type {number | undefined} */ (e.properties?.deck_id)])
+		)
+	)
+	const playingNow = $derived.by(() => {
+		/** @type {string[]} */
+		const ids = []
+		for (const deck of decks) {
+			// Plays from before decks were recorded have none: then the newest with the deck's track
+			const latest =
+				sessionEvents.find((e) => e.properties?.deck_id === deck.id) ??
+				sessionEvents.find(
+					(e) => e.properties?.deck_id == null && e.properties?.track_id === deck.playlist_track
 				)
-			: []
+			if (latest && latest.properties?.track_id === deck.playlist_track) ids.push(latest.id)
+		}
+		return ids
+	})
+
+	// A lane per deck: its plays this session, oldest first, then the one on now and what's next.
+	// Plays from before decks were recorded only go in a lone deck's lane.
+	const lanes = $derived(
+		schedules.map(({deck, track, remaining, slots}) => {
+			const plays = played
+				.filter((play) => {
+					const id = playDeck.get(play.id)
+					return id === deck.id || (id == null && !multi)
+				})
+				.map((play) => ({id: play.id, start: Date.parse(play.created_at), track: play.track}))
+				.toReversed()
+			return {
+				label: multi ? deckLabel(deck.id) : '',
+				...buildLane(
+					{
+						id: deck.id,
+						track,
+						position: deck.media_current_time ?? 0,
+						remaining,
+						slots,
+						plays
+					},
+					now
+				)
+			}
+		})
 	)
 
 	// Re-posts of your tracks into other channels: "Add to my radio" credits the source as
@@ -203,35 +269,9 @@
 	{/if}
 {/snippet}
 
+<!-- What only the dashboard knows; what each deck plays is on the decks -->
 <section data-onair aria-label={m.home_onair_title()}>
-	<header>
-		<h2><Icon icon="signal" size={16} /> {m.home_onair_title()}</h2>
-	</header>
-
-	{#if display.displayTrack}
-		<figure>
-			<!-- No play on a plain click: the title links, double-click does nothing, and the
-			     artwork of the track on air is a still image -->
-			<TrackCard
-				track={display.displayTrack}
-				{deckId}
-				showSlug
-				linkTitleToTrack
-				disableDoubleClickPlay
-			/>
-			<figcaption>
-				<progress
-					max={Number.isFinite(duration) ? duration : 1}
-					value={Number.isFinite(duration) ? position : 0}
-				></progress>
-				<span>
-					<time>{formatDuration(position, '-:--')}</time>
-					<time>{m.home_onair_left({time: formatDuration(remaining, '-:--')})}</time>
-				</span>
-			</figcaption>
-		</figure>
-	{/if}
-
+	<h2><Icon icon="signal" size={16} /> {m.home_onair_title()}</h2>
 	<dl>
 		<div>
 			<dt>{m.home_onair_listeners()}</dt>
@@ -249,9 +289,8 @@
 			<dd>{played.length}</dd>
 		</div>
 	</dl>
-
 	<form onsubmit={(e) => (e.preventDefault(), copy())}>
-		<label for="onair-share">{m.home_onair_share()}</label>
+		<label for="onair-share" class="visually-hidden">{m.home_onair_share()}</label>
 		<input
 			id="onair-share"
 			type="text"
@@ -280,73 +319,52 @@
 	</section>
 {/if}
 
-<div data-onair-lists>
-	<section data-onair-list>
-		<header><h2>{m.home_onair_up_next()}</h2></header>
-		{#if schedule.length}
-			<ol data-schedule>
-				{#each schedule as slot, i (i)}
-					<li class:skip={slot.skip}>
-						<time datetime={new Date(slot.start).toISOString()}
-							>{slot.earliest ? '≥ ' : ''}{clock.format(slot.start)}</time
-						>
-						{@render trackLink(slot.track)}
-						<span
-							>{slot.skip
-								? m.home_onair_schedule_skip()
-								: slot.duration
-									? formatDuration(slot.duration)
-									: '?'}</span
-						>
-						{#if slot.duration}
-							<meter
-								min="0"
-								max={longest}
-								value={slot.duration}
-								aria-hidden="true"
-								style:--fill="{(slot.duration / longest) * 100}%"
-							></meter>
-						{/if}
-					</li>
-				{/each}
-			</ol>
-			{#if scheduleUnknown || !deck?.is_playing || schedule.at(-1)?.last}
-				<p>
-					{#if schedule.at(-1)?.last}{m.home_onair_schedule_stops()}{/if}
-					{#if !deck?.is_playing}{m.home_onair_schedule_paused()}{/if}
-					{#if scheduleUnknown}{m.home_onair_schedule_unknown()}{/if}
-				</p>
-			{/if}
-		{:else}
-			<p>{m.home_onair_up_next_empty()}</p>
+<!-- This session and up next as one view: a lane per deck, "now" across them -->
+<section data-onair-list>
+	<header>
+		<h2>{m.home_onair_timeline()}</h2>
+		<a href={resolve('/history')}>{m.home_see_all()}</a>
+	</header>
+	<Timeline {lanes} {now} since={session ? Date.parse(session) : now} {clock} />
+	{#each schedules as { deck, slots, unknown } (deck.id)}
+		{#if unknown || !deck.is_playing || slots.at(-1)?.last}
+			<p>
+				{#if multi}{deckLabel(deck.id)}:{/if}
+				{#if slots.at(-1)?.last}{m.home_onair_schedule_stops()}{/if}
+				{#if !deck.is_playing}{m.home_onair_schedule_paused()}{/if}
+				{#if unknown}{m.home_onair_schedule_unknown()}{/if}
+			</p>
 		{/if}
-	</section>
-
-	<section data-onair-list>
-		<header>
-			<h2>{m.home_onair_session()}</h2>
-			<a href={resolve('/history')}>{m.home_see_all()}</a>
-		</header>
-		{#if played.length}
-			<!-- Same rows as Up next: when it started (or that it's on now), the track, its length -->
+	{/each}
+	{#if played.length}
+		<!-- Every play as text, for titles too long for their block -->
+		<details>
+			<summary>{m.home_onair_session()} · {played.length}</summary>
 			<ol data-schedule data-session>
-				{#each played as play, i (play.id)}
+				{#each played as play (play.id)}
 					<li>
-						{#if i === 0 && play.track.id === deck?.playlist_track}
-							<span data-now>{m.home_onair_now_playing()}</span>
+						{#if playingNow.includes(play.id)}
+							<span data-now
+								>{decks.find((d) => d.playlist_track === play.track.id)?.is_playing
+									? m.home_onair_now_playing()
+									: m.home_onair_paused()}</span
+							>
 						{:else}
 							<time datetime={play.created_at}>{clock.format(new Date(play.created_at))}</time>
 						{/if}
 						{@render trackLink(play.track)}
-						<span>{play.track.duration ? formatDuration(play.track.duration) : ''}</span>
+						<span
+							>{#if multi && playDeck.get(play.id) != null}<small data-deck
+									>{deckLabel(playDeck.get(play.id))}</small
+								>{/if}
+							{play.track.duration ? formatDuration(play.track.duration) : ''}</span
+						>
 					</li>
 				{/each}
 			</ol>
-		{:else}
-			<p>{m.home_onair_session_empty()}</p>
-		{/if}
-	</section>
-</div>
+		</details>
+	{/if}
+</section>
 
 <style>
 	section {
@@ -428,14 +446,6 @@
 			background: var(--color-card);
 		}
 
-		li.skip {
-			color: var(--gray-9);
-			a,
-			[data-title] {
-				text-decoration: line-through;
-			}
-		}
-
 		time,
 		span:not([data-title]) {
 			font-size: var(--font-3);
@@ -463,51 +473,24 @@
 				}
 			}
 		}
-
-		/* Drawn by hand: meter styling differs per browser */
-		meter {
-			grid-column: 1 / -1;
-			appearance: none;
-			width: 100%;
-			height: 3px;
-			margin-top: 2px;
-			border: 0;
-			border-radius: 2px;
-			background: linear-gradient(var(--accent-9), var(--accent-9)) no-repeat 0 0 / var(--fill) 100%;
-
-			&::-webkit-meter-bar,
-			&::-webkit-meter-optimum-value {
-				background: none;
-				border: 0;
-			}
-			&::-moz-meter-bar {
-				background: none;
-			}
-		}
 	}
 
-	[data-onair-list] > [data-schedule] + p {
-		margin-top: var(--space-1);
-		font-size: var(--font-3);
+	details {
+		margin-top: var(--space-2);
+
+		summary {
+			font-size: var(--font-3);
+			color: var(--gray-10);
+			cursor: pointer;
+		}
+
+		> ol {
+			margin-top: var(--space-1);
+		}
 	}
 
 	[data-session] [data-now] {
 		color: var(--accent-9);
-	}
-
-	/* Wide, what comes and what went sit side by side */
-	[data-onair-lists] {
-		display: grid;
-		gap: var(--space-3);
-
-		@container home (width >= 50rem) {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			margin-inline: var(--space-2);
-
-			> section {
-				margin-inline: 0;
-			}
-		}
 	}
 
 	/* Rows line up with the section headings */
@@ -515,73 +498,43 @@
 		padding-inline: 0;
 	}
 
+	/* A strip: On air, the numbers, the link. Narrow, the link gets its own row */
 	[data-onair] {
 		display: grid;
-		gap: var(--space-3);
-		padding: var(--space-3);
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-2) var(--space-3);
 		border-radius: var(--border-radius);
 		background: var(--color-card);
 
-		> header {
-			display: flex;
+		h2 {
+			display: inline-flex;
 			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-2);
-			min-height: 2.25rem;
-
-			h2 {
-				display: inline-flex;
-				align-items: center;
-				gap: 0.35em;
-				margin: 0;
-				font-size: var(--font-5);
-				color: var(--accent-9);
-			}
-		}
-
-		figure {
+			gap: 0.35em;
 			margin: 0;
-			min-width: 0;
-		}
-
-		figcaption {
-			display: grid;
-			gap: var(--space-1);
-			margin-top: var(--space-1);
-
-			progress {
-				width: 100%;
-				height: 0.4rem;
-				accent-color: var(--accent-9);
-			}
-
-			span {
-				display: flex;
-				justify-content: space-between;
-				font-size: var(--font-3);
-				color: var(--gray-10);
-				font-variant-numeric: tabular-nums;
-			}
+			font-size: var(--font-4);
+			color: var(--accent-9);
+			white-space: nowrap;
 		}
 
 		dl {
-			display: grid;
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: var(--space-2);
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-1) var(--space-3);
 			margin: 0;
 
 			dt {
-				font-size: var(--font-3);
+				font-size: var(--font-2);
 				color: var(--gray-10);
 			}
 
 			dd {
 				margin: 0;
-				font-size: var(--font-5);
 				font-variant-numeric: tabular-nums;
+				white-space: nowrap;
 
 				small {
-					display: block;
 					font-size: var(--font-2);
 					color: var(--gray-10);
 				}
@@ -589,20 +542,33 @@
 		}
 
 		form {
+			grid-column: 1 / -1;
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) auto;
 			gap: var(--space-1);
-
-			label {
-				grid-column: 1 / -1;
-				font-size: var(--font-3);
-				color: var(--gray-10);
-			}
 
 			input {
 				min-width: 0;
 			}
 		}
+
+		@container home (width >= 50rem) {
+			grid-template-columns: auto auto minmax(12rem, 1fr);
+
+			form {
+				grid-column: auto;
+			}
+		}
+	}
+
+	[data-onair-list] p {
+		margin-top: var(--space-1);
+		font-size: var(--font-3);
+	}
+
+	[data-session] [data-deck] {
+		margin-inline-end: var(--space-1);
+		font-size: var(--font-2);
 	}
 
 	[data-onair-list] > p {

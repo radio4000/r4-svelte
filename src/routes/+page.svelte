@@ -418,9 +418,7 @@
 
 	<!-- On air from this tab: what you play, who listens and what's next, under your card -->
 	{#if userChannel && onAirDeckId != null}
-		{#key onAirDeckId}
-			<OnAir channel={userChannel} deckId={onAirDeckId} />
-		{/key}
+		<OnAir channel={userChannel} />
 	{/if}
 
 	<!-- On air the feed is hidden, so its checklist shows here -->
