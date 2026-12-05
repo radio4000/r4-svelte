@@ -22,13 +22,14 @@
 	import * as m from '#lib/paraglide/messages.js'
 
 	/**
-	 * Live elsewhere is one status item with a menu for Listen along and Stop.
-	 * `inline` also renders the two as buttons beside it, and shows those instead of
-	 * the menu. The host hides `.live-elsewhere-inline` and shows
-	 * `.live-elsewhere-compact` in a container query where the row doesn't fit.
-	 * @type {{channel: import('#lib/types.js').Channel, class?: string, inline?: boolean}}
+	 * Your channel's broadcast button. In the nav it carries the status too: Broadcast,
+	 * LIVE (stops it), or Live elsewhere, a menu with Listen and Stop.
+	 * `card` is for a host that shows the status itself (the homepage card): one button
+	 * that says what it does, Start or Stop broadcast. Listening along to your own
+	 * broadcast stays on its Live now card and in the nav's menu.
+	 * @type {{channel: import('#lib/types.js').Channel, class?: string, card?: boolean}}
 	 */
-	let {channel, class: className = '', inline = false} = $props()
+	let {channel, class: className = '', card = false} = $props()
 
 	const isBroadcasting = $derived(isBroadcastingDeck(appState.decks, channel.id))
 	const liveQuery = useLiveQuery((q) =>
@@ -65,57 +66,42 @@
 	}
 </script>
 
-{#if isLiveElsewhere}
-	{#if inline}
-		<span class="live-elsewhere-inline">
-			<span class={['btn', 'ghost', 'live-elsewhere', className]}>
-				<Icon icon="signal" />
-				<span class="btn-label">{m.broadcast_live_elsewhere()}</span>
-				{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
-			</span>
-			<button
-				type="button"
-				class={['btn', className]}
-				aria-pressed={isListening}
-				onclick={onListenAction}
+{#if card}
+	<button
+		type="button"
+		class={['btn', className, {broadcasting: isBroadcasting || isLiveElsewhere}]}
+		onclick={() => (isLiveElsewhere ? stopBroadcast(channel.id) : onBroadcastAction())}
+	>
+		<Icon icon={isBroadcasting || isLiveElsewhere ? 'close' : 'signal'} />
+		{isBroadcasting || isLiveElsewhere ? m.broadcast_stop_button() : m.broadcast_start_button()}
+	</button>
+{:else if isLiveElsewhere}
+	<PopoverMenu
+		btnClass={['btn', 'live-elsewhere', className].join(' ')}
+		label={m.broadcast_live_elsewhere()}
+		triggerAttachment={tooltip({content: m.broadcast_live_elsewhere()})}
+		align="end"
+	>
+		{#snippet trigger()}
+			<Icon icon="signal" />
+			<span class="btn-label"
+				><span class="label-long">{m.broadcast_live_elsewhere()}</span><span class="label-short"
+					>{m.broadcast_live_elsewhere_short()}</span
+				></span
 			>
+			{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
+		{/snippet}
+		<menu class="nav-vertical">
+			<button type="button" role="menuitem" onclick={onListenAction}>
 				<Icon icon="speakers" />
-				<span class="btn-label">{listenLabel}</span>
+				{listenLabel}
 			</button>
-			<button type="button" class={['btn', className]} onclick={() => stopBroadcast(channel.id)}>
+			<button type="button" role="menuitem" onclick={() => stopBroadcast(channel.id)}>
 				<Icon icon="close" />
-				<span class="btn-label">{m.broadcast_stop_button()}</span>
+				{m.broadcast_stop_button()}
 			</button>
-		</span>
-	{/if}
-	<span class={['live-elsewhere-menu', {'live-elsewhere-compact': inline}]}>
-		<PopoverMenu
-			btnClass={['btn', 'live-elsewhere', className].join(' ')}
-			label={m.broadcast_live_elsewhere()}
-			triggerAttachment={tooltip({content: m.broadcast_live_elsewhere()})}
-			align="end"
-		>
-			{#snippet trigger()}
-				<Icon icon="signal" />
-				<span class="btn-label"
-					><span class="label-long">{m.broadcast_live_elsewhere()}</span><span class="label-short"
-						>{m.broadcast_live_elsewhere_short()}</span
-					></span
-				>
-				{#if livePresenceCount > 0}<PresenceCount count={livePresenceCount} corner />{/if}
-			{/snippet}
-			<menu class="nav-vertical">
-				<button type="button" role="menuitem" onclick={onListenAction}>
-					<Icon icon="speakers" />
-					{listenLabel}
-				</button>
-				<button type="button" role="menuitem" onclick={() => stopBroadcast(channel.id)}>
-					<Icon icon="close" />
-					{m.broadcast_stop_button()}
-				</button>
-			</menu>
-		</PopoverMenu>
-	</span>
+		</menu>
+	</PopoverMenu>
 {:else}
 	<button
 		type="button"
@@ -137,27 +123,13 @@
 		position: relative;
 	}
 
-	.live-elsewhere-inline,
-	.live-elsewhere-menu {
-		display: contents;
-	}
-
-	.live-elsewhere-menu.live-elsewhere-compact {
-		display: none;
-	}
-
 	/* The short label is for the bottom bar (see layout-header) */
 	.label-short {
 		display: none;
 	}
 
-	/* A status, not an action: no fill, but a button's size so the row stays even */
-	span.live-elsewhere {
-		cursor: default;
-	}
-
 	/* svg follows currentColor (see header's `nav .btn svg { color: currentColor }`) */
-	.broadcast-toggle.broadcasting,
+	.broadcasting,
 	:global(.btn.live-elsewhere) {
 		color: var(--accent-9);
 	}

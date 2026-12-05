@@ -1,6 +1,6 @@
 <script>
 	/**
-	 * A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen along.
+	 * A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen.
 	 * Each deck gets one line; a long title is cut with an ellipsis, as on track cards. Past two decks a footer line says
 	 * how many more. The listen button sits in the header row, so there is no row of its own.
 	 */
