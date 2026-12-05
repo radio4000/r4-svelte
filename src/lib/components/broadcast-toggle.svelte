@@ -13,6 +13,7 @@
 		isBroadcasting as isBroadcastingDeck,
 		isListeningToChannel
 	} from '#lib/deck.js'
+	import {canStartBroadcast} from '#lib/broadcast-utils.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import Icon from '#lib/components/icon.svelte'
@@ -40,6 +41,8 @@
 	)
 	// Live, but sent from another tab or device.
 	const isLiveElsewhere = $derived(Boolean(liveQuery.data) && !isBroadcasting)
+	// Nothing to broadcast with 0 tracks; stopping a live one stays available
+	const canStart = $derived(canStartBroadcast(channel))
 	const isListening = $derived(isListeningToChannel(appState.decks, channel.id))
 	const listenLabel = $derived(isListening ? m.broadcasts_leave() : m.broadcasts_join())
 	const loadedDeckId = $derived(
@@ -66,7 +69,9 @@
 	}
 </script>
 
-{#if card}
+{#if !canStart && !isBroadcasting && !isLiveElsewhere}
+	<!-- no tracks, nothing to broadcast -->
+{:else if card}
 	<button
 		type="button"
 		class={['btn', className, {broadcasting: isBroadcasting || isLiveElsewhere}]}

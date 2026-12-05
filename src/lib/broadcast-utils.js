@@ -133,3 +133,12 @@ export function unpackEphemeralTrack(track_id, payload) {
 		slug: null
 	})
 }
+
+/**
+ * Can this channel start a broadcast? Not with 0 tracks: there is nothing to play.
+ * Unknown counts (not loaded) don't block.
+ * @param {{track_count?: number | null} | null | undefined} channel
+ */
+export function canStartBroadcast(channel) {
+	return channel?.track_count == null || channel.track_count > 0
+}
