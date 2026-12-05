@@ -491,6 +491,7 @@
 	"home_onair_left": "{time} left",
 	"home_onair_listeners": "Listeners",
 	"home_onair_live_for": "Live for",
+	"home_onair_mentions": "Recent mentions",
 	"home_onair_minutes": "{count} min",
 	"home_onair_peak": "peak {count}",
 	"home_onair_played": "Played",

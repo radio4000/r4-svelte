@@ -14,12 +14,15 @@
 	 */
 	import {resolve} from '$app/paths'
 	import {eq} from '@tanstack/db'
+	import {createQuery} from '@tanstack/svelte-query'
+	import {sdk} from '@radio4000/sdk'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {rejoinAutoRadio} from '#lib/api.js'
 	import {broadcastsCollection} from '#lib/collections/broadcasts.js'
 	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 	import {tracksCollection, watchTracks} from '#lib/collections/tracks.js'
-	import {formatDuration} from '#lib/dates.js'
+	import {daysAgoIso, formatDuration} from '#lib/dates.js'
+	import {getLocale} from '#lib/paraglide/runtime.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
 	import {getActiveQueue} from '#lib/player/queue.js'
 	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
@@ -39,6 +42,8 @@
 	const SESSION_COUNT = 10
 	/** Recent plays looked through for this session's; a long session counts up to this many */
 	const SESSION_SCAN = 500
+	const MENTIONS_COUNT = 5
+	const MENTIONS_DAYS = 7
 
 	/** @type {{channel: import('#lib/types.js').Channel, deckId: number}} */
 	let {channel, deckId} = $props()
@@ -129,6 +134,47 @@
 		return onAir && tracks[0]?.id !== onAir.id ? [onAir, ...tracks] : tracks
 	})
 
+	// Re-posts of your tracks into other channels: "Add to my radio" credits the source as
+	// `via @slug`, which lands in the track's mentions. Same query as /[slug]/mentions, narrowed
+	// to the last week and to re-posts: credited with via, or one of your own URLs.
+	const mentionsQuery = createQuery(() => ({
+		queryKey: ['tracks', 'reposts', channel.slug],
+		queryFn: async () => {
+			const lower = channel.slug.toLowerCase()
+			const {data, error} = await sdk.supabase
+				.from('channel_tracks')
+				.select('id, slug, title, url, description, created_at')
+				.overlaps('mentions', [...new Set([channel.slug, lower, `@${lower}`])])
+				.neq('slug', channel.slug)
+				.gte('created_at', daysAgoIso(MENTIONS_DAYS))
+				.order('created_at', {ascending: false})
+				.limit(50)
+			if (error) throw error
+			return data ?? []
+		},
+		refetchInterval: 60_000
+	}))
+	const reposts = $derived.by(() => {
+		watchTracks()
+		const own = []
+		for (const t of tracksCollection.state.values()) if (t.slug === channel.slug) own.push(t.url)
+		const via = `via @${channel.slug.toLowerCase()}`
+		return (mentionsQuery.data ?? [])
+			.filter((t) => own.includes(t.url) || t.description?.toLowerCase().includes(via))
+			.flatMap(({id, slug, title, created_at}) =>
+				id && slug && created_at ? [{id, slug, title, created_at}] : []
+			)
+			.slice(0, MENTIONS_COUNT)
+	})
+	/** "5 minutes ago", in the app's language @param {string} iso */
+	function ago(iso) {
+		const minutes = Math.round((Date.parse(iso) - now) / 60000)
+		const rtf = new Intl.RelativeTimeFormat(getLocale(), {numeric: 'auto'})
+		if (minutes > -60) return rtf.format(minutes, 'minute')
+		if (minutes > -1440) return rtf.format(Math.round(minutes / 60), 'hour')
+		return rtf.format(Math.round(minutes / 1440), 'day')
+	}
+
 	const shareUrl = $derived(channelUrl(channel))
 	let copied = $state(false)
 	async function copy() {
@@ -213,6 +259,23 @@
 	</form>
 </section>
 
+{#if reposts.length}
+	<section data-onair-list data-mentions>
+		<header><h2>{m.home_onair_mentions()}</h2></header>
+		<ol>
+			{#each reposts as track (track.id)}
+				<li>
+					<a href={resolve('/[slug]', {slug: track.slug})}>@{track.slug}</a>
+					<a href={resolve('/[slug]/tracks/[tid]/(tabs)', {slug: track.slug, tid: track.id})}
+						>{track.title}</a
+					>
+					<time datetime={track.created_at}>{ago(track.created_at)}</time>
+				</li>
+			{/each}
+		</ol>
+	</section>
+{/if}
+
 <div data-onair-lists>
 	<section data-onair-list>
 		<header><h2>{m.home_onair_up_next()}</h2></header>
@@ -262,6 +325,43 @@
 		a {
 			font-size: var(--font-3);
 			color: var(--gray-10);
+		}
+	}
+
+	/* One line each: who, which track, when; the title gives way */
+	[data-mentions] ol {
+		display: grid;
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+
+		li {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			align-items: baseline;
+			gap: var(--space-2);
+			padding: var(--space-2) var(--space-3);
+			border-radius: var(--border-radius);
+			background: var(--color-card);
+		}
+
+		a:first-child {
+			color: var(--accent-9);
+			text-decoration: none;
+		}
+
+		a:nth-child(2) {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			color: inherit;
+		}
+
+		time {
+			font-size: var(--font-3);
+			color: var(--gray-10);
+			white-space: nowrap;
 		}
 	}
 
