@@ -2,7 +2,7 @@
 	/**
 	 * A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen along.
 	 * Every card is the same height, whatever its deck count: the decks get two lines (one deck's title may wrap
-	 * onto both), and past two decks the footer says how many more. So a row of cards never grows when one lands.
+	 * onto both), and past two decks a footer line says how many more. The listen button sits in the header row, so there is no row of its own.
 	 */
 	import {resolve} from '$app/paths'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -103,6 +103,16 @@
 		<a href={resolve('/[slug]', {slug: channel.slug})}>@{channel.slug}</a>
 		<small><mark>{m.status_live_short()}</mark> {liveFor}</small>
 	</header>
+	<button
+		type="button"
+		class="btn"
+		class:primary={!isListening}
+		aria-pressed={isListening}
+		onclick={() => joinBroadcast(appState.active_deck_id, channel.id)}
+	>
+		<Icon icon="signal" />
+		{isListening ? m.broadcast_card_listening() : m.broadcasts_join()}
+	</button>
 	<ul>
 		{#each rows.slice(0, MAX_DECK_ROWS) as row, i (i)}
 			<li data-playing={row.playing}>
@@ -116,41 +126,34 @@
 			</li>
 		{/each}
 	</ul>
-	<footer>
-		{#if rows.length > MAX_DECK_ROWS}
-			<small>{m.broadcast_card_more_decks({count: rows.length - MAX_DECK_ROWS})}</small>
-		{/if}
-		{#if listeners}
-			<small>
-				<Icon icon="users" size={14} />
-				{listeners === 1
-					? m.presence_count_listener_one({count: listeners})
-					: m.presence_count_listener_other({count: listeners})}
-			</small>
-		{/if}
-		<button
-			type="button"
-			class="btn"
-			class:primary={!isListening}
-			aria-pressed={isListening}
-			onclick={() => joinBroadcast(appState.active_deck_id, channel.id)}
-		>
-			<Icon icon="signal" />
-			{isListening ? m.broadcast_card_listening() : m.broadcasts_join()}
-		</button>
-	</footer>
+	{#if rows.length > MAX_DECK_ROWS || listeners}
+		<footer>
+			{#if rows.length > MAX_DECK_ROWS}
+				<small>{m.broadcast_card_more_decks({count: rows.length - MAX_DECK_ROWS})}</small>
+			{/if}
+			{#if listeners}
+				<small>
+					<Icon icon="users" size={14} />
+					{listeners === 1
+						? m.presence_count_listener_one({count: listeners})
+						: m.presence_count_listener_other({count: listeners})}
+				</small>
+			{/if}
+		</footer>
+	{/if}
 </article>
 
 <style>
 	.broadcast-card {
 		display: grid;
-		grid-template-columns: 3rem 1fr;
+		grid-template-columns: 3rem 1fr auto;
 		grid-template-areas:
-			'avatar header'
-			'track track'
-			'footer footer';
+			'avatar header action'
+			'track track track'
+			'footer footer footer';
+		align-items: center;
 		gap: var(--space-1) var(--space-2);
-		width: min(18rem, 80vw);
+		width: min(20rem, 85vw);
 		padding: var(--space-2);
 		border: 1px solid var(--accent-6);
 		border-radius: var(--border-radius);
@@ -184,6 +187,9 @@
 		}
 
 		small {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 			color: var(--gray-10);
 		}
 
@@ -194,6 +200,11 @@
 			color: light-dark(var(--gray-1), var(--gray-12));
 			font-weight: 700;
 		}
+	}
+
+	.broadcast-card > button {
+		grid-area: action;
+		min-height: 44px;
 	}
 
 	ul {
@@ -262,12 +273,9 @@
 		grid-area: footer;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		justify-content: flex-start;
 
-		button {
-			margin-inline-start: auto;
-		}
-		gap: var(--space-1);
+		gap: var(--space-2);
 
 		small {
 			display: inline-flex;
