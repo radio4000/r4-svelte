@@ -159,8 +159,10 @@
 		> a {
 			grid-area: avatar;
 			position: relative;
-			border-radius: 50%;
-			/* The avatar breathes while the deck plays */
+			display: flex;
+			/* Same corners as the image, so the ring hugs it instead of floating round it */
+			border-radius: var(--media-radius);
+			/* The ring breathes while the deck plays */
 			outline: 2px solid var(--accent-9);
 			outline-offset: 2px;
 		}
