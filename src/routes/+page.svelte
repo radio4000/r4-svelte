@@ -25,7 +25,14 @@
 		shuffleArray,
 		shuffleSeed
 	} from '#lib/utils.js'
-	import {joinAutoRadio, loadDeckView, newestFirst, playTrack, toggleChannelPlay} from '#lib/api.js'
+	import {
+		joinAutoRadio,
+		loadDeckView,
+		newestFirst,
+		playTrack,
+		toggleChannelPlay,
+		togglePlayPause
+	} from '#lib/api.js'
 	import {findChannelDeck, isBroadcasting} from '#lib/deck.js'
 	import {appPresence, channelPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
@@ -152,6 +159,24 @@
 			? Object.values(appState.decks).find((d) => d.broadcasting_channel_id === userChannel.id)?.id
 			: undefined
 	)
+	// On air, the card's Play/Pause is the broadcast's: Pause while any deck on air plays (and
+	// pauses them all), Play resumes the active deck. Off air it plays your channel, which on
+	// air would swap the active deck's track for everyone.
+	const onAirDecks = $derived(
+		onAirDeckId == null
+			? []
+			: Object.values(appState.decks).filter((d) => !d.listening_to_channel_id)
+	)
+	const cardPlaying = $derived(
+		onAirDeckId == null ? Boolean(ownDeck?.is_playing) : onAirDecks.some((d) => d.is_playing)
+	)
+	function cardPlay() {
+		if (!userChannel) return
+		if (onAirDeckId == null) return toggleChannelPlay(userChannel)
+		const playing = onAirDecks.filter((d) => d.is_playing)
+		if (playing.length) for (const d of playing) togglePlayPause(d.id)
+		else togglePlayPause(appState.active_deck_id)
+	}
 	const ownLiveElsewhere = $derived(
 		!ownLiveHere && (broadcastsQuery.data ?? []).some((b) => b.channel_id === userChannel?.id)
 	)
@@ -350,14 +375,9 @@
 			<menu>
 				{#if userChannel.track_count}
 					<li>
-						<button
-							type="button"
-							class="btn"
-							aria-pressed={Boolean(ownDeck?.is_playing)}
-							onclick={() => toggleChannelPlay(userChannel)}
-						>
-							<Icon icon={ownDeck?.is_playing ? 'pause' : 'play-fill'} />
-							{ownDeck?.is_playing ? m.common_pause() : m.common_play()}
+						<button type="button" class="btn" aria-pressed={cardPlaying} onclick={cardPlay}>
+							<Icon icon={cardPlaying ? 'pause' : 'play-fill'} />
+							{cardPlaying ? m.common_pause() : m.common_play()}
 						</button>
 					</li>
 				{/if}
