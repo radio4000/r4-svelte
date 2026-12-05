@@ -56,12 +56,20 @@ export const SHORTCUT_ACTIONS = {
 	nextTrack: {
 		default: 'Shift+N',
 		label: () => m.player_tooltip_next(),
-		run: () => next(appState.active_deck_id, 'user_next')
+		run: () => {
+			// Listeners have no playlist: they're on the current track or in sync.
+			if (appState.decks[appState.active_deck_id]?.listening_to_channel_id) return
+			next(appState.active_deck_id, 'user_next')
+		}
 	},
 	previousTrack: {
 		default: 'Shift+P',
 		label: () => m.player_tooltip_prev(),
-		run: () => previous(appState.active_deck_id, 'user_prev')
+		run: () => {
+			// Listeners have no playlist: they're on the current track or in sync.
+			if (appState.decks[appState.active_deck_id]?.listening_to_channel_id) return
+			previous(appState.active_deck_id, 'user_prev')
+		}
 	},
 	toggleShuffle: {
 		default: 's',
