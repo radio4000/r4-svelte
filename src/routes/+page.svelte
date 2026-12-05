@@ -423,7 +423,8 @@
 		{/key}
 	{/if}
 
-	{#if onboardingTop}{@render onboarding()}{/if}
+	<!-- On air the feed is hidden, so its checklist shows here -->
+	{#if onboardingTop || (onAirDeckId != null && onboardingInFeed)}{@render onboarding()}{/if}
 
 	<!-- Live is what is most special here, so it comes first, and only when someone is live.
 	     Not while you broadcast: Listen replaces your decks, which ends your broadcast. -->
@@ -441,8 +442,9 @@
 		</section>
 	{/if}
 
-	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest -->
-	{#if channelKnown}
+	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest.
+	     On air, the feed, follows and featured give way: you're playing, not browsing. -->
+	{#if channelKnown && onAirDeckId == null}
 		<section>
 			<header>
 				<h2>{latestTitle}</h2>
