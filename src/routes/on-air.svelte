@@ -27,13 +27,13 @@
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import {channelUrl, copyToClipboard} from '#lib/share.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
+	import {isDbId} from '#lib/utils.js'
 	import Icon from '#lib/components/icon.svelte'
 	import TrackCard from '#lib/components/track-card.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 	import {toHistoryPlays} from './history/history-plays.js'
 	import {upcomingSchedule} from './on-air-schedule.js'
 	import {sessionPlays} from './on-air-session.js'
-	import {playTrack} from '#lib/api.js'
 
 	/** Recent play and end events looked through for this session's: about 500 plays */
 	const SESSION_SCAN = 1000
@@ -192,6 +192,17 @@
 	}
 </script>
 
+<!-- A row's title opens the track: on air, a click never changes what everyone hears -->
+{#snippet trackLink(/** @type {import('#lib/types.js').Track} */ track)}
+	{#if isDbId(track.id) && track.slug}
+		<a href={resolve('/[slug]/tracks/[tid]/(tabs)', {slug: track.slug, tid: track.id})}
+			>{track.title}{#if track.slug !== channel.slug}<small>@{track.slug}</small>{/if}</a
+		>
+	{:else}
+		<span data-title>{track.title}</span>
+	{/if}
+{/snippet}
+
 <section data-onair aria-label={m.home_onair_title()}>
 	<header>
 		<h2><Icon icon="signal" size={16} /> {m.home_onair_title()}</h2>
@@ -199,7 +210,15 @@
 
 	{#if display.displayTrack}
 		<figure>
-			<TrackCard track={display.displayTrack} {deckId} showSlug />
+			<!-- No play on a plain click: the title links, double-click does nothing, and the
+			     artwork of the track on air is a still image -->
+			<TrackCard
+				track={display.displayTrack}
+				{deckId}
+				showSlug
+				linkTitleToTrack
+				disableDoubleClickPlay
+			/>
 			<figcaption>
 				<progress
 					max={Number.isFinite(duration) ? duration : 1}
@@ -271,13 +290,7 @@
 						<time datetime={new Date(slot.start).toISOString()}
 							>{slot.earliest ? '≥ ' : ''}{clock.format(slot.start)}</time
 						>
-						<button
-							type="button"
-							onclick={() => playTrack(deckId, slot.track.id, null, 'user_click_track')}
-							title={m.common_play()}
-							>{slot.track.title}{#if slot.track.slug !== channel.slug}
-								<small>@{slot.track.slug}</small>{/if}</button
-						>
+						{@render trackLink(slot.track)}
 						<span
 							>{slot.skip
 								? m.home_onair_schedule_skip()
@@ -324,13 +337,7 @@
 						{:else}
 							<time datetime={play.created_at}>{clock.format(new Date(play.created_at))}</time>
 						{/if}
-						<button
-							type="button"
-							onclick={() => playTrack(deckId, play.track.id, null, 'user_click_track')}
-							title={m.common_play()}
-							>{play.track.title}{#if play.track.slug !== channel.slug}
-								<small>@{play.track.slug}</small>{/if}</button
-						>
+						{@render trackLink(play.track)}
 						<span>{play.track.duration ? formatDuration(play.track.duration) : ''}</span>
 					</li>
 				{/each}
@@ -423,22 +430,24 @@
 
 		li.skip {
 			color: var(--gray-9);
-			button {
+			a,
+			[data-title] {
 				text-decoration: line-through;
 			}
 		}
 
 		time,
-		span {
+		span:not([data-title]) {
 			font-size: var(--font-3);
 			color: var(--gray-10);
 			white-space: nowrap;
 		}
 
-		button {
-			all: unset;
-			cursor: pointer;
+		a,
+		[data-title] {
 			min-width: 0;
+			color: inherit;
+			text-decoration: none;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
