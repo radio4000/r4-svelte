@@ -25,15 +25,7 @@
 		shuffleArray,
 		shuffleSeed
 	} from '#lib/utils.js'
-	import {
-		joinAutoRadio,
-		loadDeckView,
-		newestFirst,
-		playChannelInNewDeck,
-		playTrack,
-		shufflePlayChannel,
-		toggleChannelPlay
-	} from '#lib/api.js'
+	import {joinAutoRadio, loadDeckView, newestFirst, playTrack, toggleChannelPlay} from '#lib/api.js'
 	import {findChannelDeck, isBroadcasting} from '#lib/deck.js'
 	import {appPresence, channelPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
@@ -42,8 +34,6 @@
 	import BroadcastCard from '#lib/components/broadcast-card.svelte'
 	import AddTrackDialog from '#lib/components/track-add-dialog.svelte'
 	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
-	import PopoverMenu from '#lib/components/popover-menu.svelte'
-	import {tooltip} from '#lib/components/tooltip-attachment.svelte.js'
 	import {getAutoDecksForView} from '#lib/views.svelte.js'
 	import {toAutoTracks} from '#lib/player/auto-radio.js'
 	import BroadcastToggle from '#lib/components/broadcast-toggle.svelte'
@@ -365,57 +355,6 @@
 					/>
 				</li>
 				<li><BroadcastToggle channel={userChannel} card /></li>
-				<li class="more">
-					<!-- Same items as the channel page's "…" menu -->
-					<PopoverMenu triggerAttachment={tooltip({content: m.common_more()})}>
-						{#snippet trigger()}<Icon icon="options-vertical" />{/snippet}
-						<menu class="nav-vertical">
-							{#if userChannel.track_count}
-								<button type="button" onclick={() => toggleChannelPlay(userChannel)}>
-									<Icon icon={ownDeck?.is_playing ? 'pause' : 'play-fill'} />
-									{ownDeck?.is_playing ? m.player_tooltip_pause() : m.player_tooltip_play()}
-								</button>
-								<button
-									type="button"
-									onclick={() => shufflePlayChannel(appState.active_deck_id, userChannel)}
-								>
-									<Icon icon="shuffle" />
-									{m.player_tooltip_shuffle()}
-								</button>
-								<button
-									type="button"
-									title={m.common_new_deck_title()}
-									onclick={() => playChannelInNewDeck(userChannel)}
-								>
-									<Icon icon="sidebar-fill-right" />
-									{m.common_new_deck()}
-								</button>
-								<hr />
-							{/if}
-							<button type="button" onclick={() => (appState.modal_share = {channel: userChannel})}>
-								<Icon icon="share" />
-								{m.share_native()}
-							</button>
-							<hr />
-							<a href={resolve('/[slug]/edit', {slug: userChannel.slug})}>
-								<Icon icon="edit" />
-								{m.common_edit()}
-							</a>
-							<a href={resolve('/[slug]/batch-edit', {slug: userChannel.slug})}>
-								<Icon icon="unordered-list" />
-								{m.batch_edit_nav_label()}
-							</a>
-							<a href={resolve('/[slug]/backup', {slug: userChannel.slug})}>
-								<Icon icon="document-download" />
-								{m.channel_backup_title()}
-							</a>
-							<a href={resolve('/[slug]/doctor', {slug: userChannel.slug})}>
-								<Icon icon="sparkles" />
-								Doctor
-							</a>
-						</menu>
-					</PopoverMenu>
-				</li>
 			</menu>
 			{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady && !ownTracksQuery.isLoadingError}
 				<ul aria-hidden="true">{@render chipsSkeleton(true)}</ul>
@@ -868,10 +807,6 @@
 			> li {
 				display: flex;
 				flex: 1 1 auto;
-			}
-			/* The "…" stays a compact square beside the rest */
-			> li.more {
-				flex: 0 0 auto;
 			}
 
 			/* One size for every action: Add track brings the nav's small label */
