@@ -6,13 +6,8 @@
 	import {showPlayerParam, sortedDeckIds, sortedListeningDeckIds} from '#lib/deck.js'
 	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
-	import {eq, inArray} from '@tanstack/db'
-	import {resyncBroadcastDeck} from '#lib/broadcast.js'
-	import {channelsCollection} from '#lib/collections/channels.js'
-	import {channelPresence} from '#lib/presence.svelte.js'
+	import {eq} from '@tanstack/db'
 	import Deck from '#lib/components/deck.svelte'
-	import Icon from '#lib/components/icon.svelte'
-	import PresenceCount from '#lib/components/presence-count.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 
 	let deckIds = $derived(sortedDeckIds(appState.decks))
@@ -43,7 +38,7 @@
 	let singleVisibleDeck = $derived(appState.embed_mode && visibleDeckIds.length === 1)
 	let singleVisibleNonCompactDeck = $derived(visibleDeckIds.length === 1)
 
-	// Non-compact decks in live mode — shared exit bar
+	// Non-compact decks in live mode
 	let visibleListeningDeckIds = $derived(
 		visibleDeckIds.filter((id) => Boolean(appState.decks[id]?.listening_to_channel_id))
 	)
@@ -52,35 +47,6 @@
 			visibleDeckIds.length > 1 &&
 			visibleListeningDeckIds.some((id) => Boolean(appState.decks[id]?.expanded))
 	)
-	let visibleListeningDecksSynced = $derived(
-		visibleListeningDeckIds.length > 0 &&
-			visibleListeningDeckIds.every((id) => !appState.decks[id]?.listening_drifted)
-	)
-	// Reactive slug lookup for the (few) channels currently being listened to.
-	const listeningChannelIds = $derived(
-		/** @type {string[]} */ (
-			visibleListeningDeckIds
-				.map((id) => appState.decks[id]?.listening_to_channel_id)
-				.filter(Boolean)
-		)
-	)
-	const listeningChannelsQuery = useLiveQuery((q) =>
-		q.from({ch: channelsCollection}).where(({ch}) => inArray(ch.id, listeningChannelIds))
-	)
-	// Presence is one entry per tab, so count each broadcast once, however many decks it fills.
-	let listenPresenceCount = $derived.by(() => {
-		const rows = listeningChannelsQuery.data ?? []
-		/** @type {string[]} */
-		const slugs = []
-		for (const id of visibleListeningDeckIds) {
-			const channelId = appState.decks[id]?.listening_to_channel_id
-			const slug = channelId && rows.find((ch) => ch.id === channelId)?.slug
-			if (slug && !slugs.includes(slug)) slugs.push(slug)
-		}
-		let total = 0
-		for (const slug of slugs) total += channelPresence[slug]?.broadcast ?? 0
-		return total
-	})
 </script>
 
 <aside
@@ -122,19 +88,6 @@
 						<Deck {deckId} {hasHistory} />
 					</div>
 				{/each}
-				{#if visibleListeningDeckIds.length}
-					<div class="exit-mode-bar">
-						<button
-							type="button"
-							class={['exit-mode-btn', 'sync-btn', {active: visibleListeningDecksSynced}]}
-							onclick={() => visibleListeningDeckIds.forEach((id) => resyncBroadcastDeck(id))}
-						>
-							<Icon icon="signal" size={12} />
-							{visibleListeningDecksSynced ? 'Live' : 'Sync'}
-							{#if listenPresenceCount > 0}<PresenceCount count={listenPresenceCount} />{/if}
-						</button>
-					</div>
-				{/if}
 			</section>
 		{/if}
 	</div>
@@ -219,10 +172,6 @@
 			min-width: max-content;
 			gap: var(--floating-gap);
 			border-radius: var(--border-radius);
-
-			&:has(:global(.deck.broadcasting)) {
-				box-shadow: inset 0 0 0 1px var(--accent-9);
-			}
 		}
 
 		.broadcasts {
@@ -370,24 +319,6 @@
 			flex: 1 1 auto;
 			min-width: 0;
 			width: 100%;
-		}
-
-		.exit-mode-bar {
-			display: flex;
-			padding: var(--space-1) 0.5rem 0.5rem;
-			flex-shrink: 0;
-		}
-
-		.exit-mode-btn {
-			flex: 1;
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			gap: var(--space-1);
-			font-size: var(--font-2);
-			padding: var(--space-1) var(--space-2);
-			border-radius: var(--border-radius);
-			white-space: nowrap;
 		}
 
 		@media (min-width: 769px) {
@@ -567,10 +498,6 @@
 				) {
 					flex: 1 1 0;
 				}
-			}
-
-			.exit-mode-bar {
-				padding-top: var(--space-1);
 			}
 
 			/* One visible non-compact deck should fill height even when video is hidden */

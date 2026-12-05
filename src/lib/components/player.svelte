@@ -11,7 +11,6 @@
 		toggleDeckCompact,
 		getUserInitiatedPlay,
 		setUserInitiatedPlay,
-		rejoinAutoRadio,
 		recordSeekPosition,
 		toggleShuffle
 	} from '#lib/api.js'
@@ -22,7 +21,7 @@
 	import {sortedListeningDeckIds, sortedDeckIds, isGroupControlDeck} from '#lib/deck.js'
 	import {scheduleAt, toAutoTracks, AUTO_RADIO_SYNC_GRACE_MS} from '#lib/player/auto-radio.js'
 	import {serializeView} from '#lib/views.js'
-	import {trackEnded, resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
+	import {trackEnded, resyncAutoRadio} from '#lib/player/auto-radio-actions.js'
 	import {followsClock} from '#lib/player/deck-mode.js'
 	import {calculateSeekTime, DRIFT_TOLERANCE_SECONDS} from '#lib/broadcast-utils.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
@@ -32,7 +31,7 @@
 	import {pendingResumeSeconds, takeResumePosition} from '#lib/player/resume-position.svelte.js'
 	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import Icon from '#lib/components/icon.svelte'
-	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
+	import DeckModeButtons from '#lib/components/deck-mode-buttons.svelte'
 	import PopoverMenu from '#lib/components/popover-menu.svelte'
 	import DeckMenu from '#lib/components/deck-menu.svelte'
 	import SpeedControl from '#lib/components/speed-control.svelte'
@@ -164,7 +163,6 @@
 	const listenSlug = $derived(display.listenSlug)
 	const broadcastSlug = $derived(display.broadcastSlug)
 
-	const broadcastingChannel = $derived(display.broadcasterChannel)
 	const headerChannel = $derived(display.headerChannel)
 	const secondaryHeaderChannel = $derived(display.secondaryHeaderChannel)
 
@@ -653,28 +651,14 @@
 		<!-- 4. Channel/track info + mode info -->
 		<footer
 			class="track-panel track-standalone"
-			class:active-track={Boolean(displayTrack) && !(isListeningToBroadcast && broadcastingChannel)}
+			class:active-track={Boolean(displayTrack)}
 			onclick={() => (appState.active_deck_id = deckId)}
 		>
-			{#if isListeningToBroadcast && broadcastingChannel}
-				{#if displayTrack}
-					<div class="listening-track-panel active-track-bg">
-						<TrackCard
-							track={displayTrack}
-							{deckId}
-							canEdit={Boolean(displayChannel && canEditChannel(displayChannel.id))}
-							disableDoubleClickPlay={true}
-							linkTitleToTrack={true}
-							menuValign="top"
-							menuAlign="end"
-						/>
-					</div>
-				{/if}
-			{:else if displayTrack}
+			{#if displayTrack}
 				<TrackCard
 					track={displayTrack}
 					{deckId}
-					canEdit={Boolean(channel && canEditChannel(channel.id))}
+					canEdit={Boolean(displayChannel && canEditChannel(displayChannel.id))}
 					menuValign="top"
 					menuAlign="end"
 					onLocate={followsClock(deck) ? undefined : scrollToActive}
@@ -684,43 +668,34 @@
 			{/if}
 		</footer>
 
-		{#if !isListeningToBroadcast || deck?.auto_radio}
-			<menu class="controls">
-				{#if !followsClock(deck)}
-					{@render btnPrev()}
-					{@render btnPlay()}
-					{@render btnNext()}
-					<VolumeControl {deckId} />
-					<SpeedControl {deckId} {provider} />
-					{#if activeQueue.length > 2}
-						<button
-							onclick={() => toggleShuffle(deckId)}
-							class:active={deck?.shuffle}
-							class="shuffle"
-							{@attach tooltip({
-								content: m.player_tooltip_shuffle() + shortcutHint('toggleShuffle')
-							})}
-						>
-							<Icon icon="shuffle" />
-						</button>
-					{/if}
-					{#if display.autoRadioAvailable}
-						<AutoRadioButton size={14} onclick={() => rejoinAutoRadio(deckId)} />
-					{/if}
-				{:else if deck?.auto_radio}
-					{@render btnPlay()}
-					<VolumeControl {deckId} />
-					<AutoRadioButton
-						live
-						drifted={!!deck?.auto_radio_drifted}
-						size={14}
-						count={headerPresenceCount}
-						onclick={() =>
-							deck?.auto_radio_drifted ? resyncAutoRadio(deckId) : leaveAutoRadio(deckId)}
-					/>
+		<!-- Same buttons in the same order in every mode (see deck-compact-bar); a deck that
+		     follows a clock (auto radio, a live broadcast) has no prev/next/speed/shuffle. -->
+		<menu class="controls">
+			{#if !followsClock(deck)}{@render btnPrev()}{/if}
+			{@render btnPlay()}
+			{#if !followsClock(deck)}{@render btnNext()}{/if}
+			<VolumeControl {deckId} />
+			{#if !followsClock(deck)}
+				<SpeedControl {deckId} {provider} />
+				{#if activeQueue.length > 2}
+					<button
+						onclick={() => toggleShuffle(deckId)}
+						class:active={deck?.shuffle}
+						class="shuffle"
+						{@attach tooltip({
+							content: m.player_tooltip_shuffle() + shortcutHint('toggleShuffle')
+						})}
+					>
+						<Icon icon="shuffle" />
+					</button>
 				{/if}
-			</menu>
-		{/if}
+			{/if}
+			<DeckModeButtons
+				{deckId}
+				count={headerPresenceCount}
+				autoRadioAvailable={display.autoRadioAvailable}
+			/>
+		</menu>
 	</section>
 </div>
 
@@ -841,11 +816,6 @@
 
 	.header-id.active {
 		color: var(--accent-9);
-	}
-
-	.active-track-bg {
-		background: var(--accent-2);
-		border-radius: 4px;
 	}
 
 	.controls {
@@ -1009,17 +979,5 @@
 			flex: 1 1 auto;
 			min-width: 0;
 		}
-	}
-
-	.listening-track-panel {
-		display: flex;
-		align-items: center;
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-
-	.listening-track-panel :global(article) {
-		flex: 1 1 auto;
-		min-width: 0;
 	}
 </style>
