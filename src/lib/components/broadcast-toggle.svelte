@@ -25,7 +25,7 @@
 	 * Your channel's broadcast button. In the nav it carries the status too: Broadcast,
 	 * LIVE (stops it), or Live elsewhere, a menu with Listen and Stop.
 	 * `card` is for a host that shows the status itself (the homepage card): one button
-	 * that says what it does, Start or Stop broadcast. Listening along to your own
+	 * that says what it does, Broadcast or Stop (in full in its label and tooltip). Listening to your own
 	 * broadcast stays on its Live now card and in the nav's menu.
 	 * @type {{channel: import('#lib/types.js').Channel, class?: string, card?: boolean}}
 	 */
@@ -70,10 +70,17 @@
 	<button
 		type="button"
 		class={['btn', className, {broadcasting: isBroadcasting || isLiveElsewhere}]}
+		aria-label={isBroadcasting || isLiveElsewhere
+			? m.broadcast_stop_button()
+			: m.broadcast_start_button()}
 		onclick={() => (isLiveElsewhere ? stopBroadcast(channel.id) : onBroadcastAction())}
+		{@attach tooltip({
+			content:
+				isBroadcasting || isLiveElsewhere ? m.broadcast_stop_button() : m.broadcast_start_button()
+		})}
 	>
 		<Icon icon={isBroadcasting || isLiveElsewhere ? 'close' : 'signal'} />
-		{isBroadcasting || isLiveElsewhere ? m.broadcast_stop_button() : m.broadcast_start_button()}
+		{isBroadcasting || isLiveElsewhere ? m.broadcast_stop_short() : m.nav_broadcast()}
 	</button>
 {:else if isLiveElsewhere}
 	<PopoverMenu

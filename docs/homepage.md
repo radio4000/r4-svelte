@@ -20,7 +20,7 @@
 
 The homepage is one column of sections, top to bottom:
 
-- **Your channel** (signed in): avatar, name, track and follower counts, whether it is live (here or elsewhere), Play, Add track, one broadcast button (Start or Stop broadcast), and your tags: the ones chosen in the description's #tags if it has any, else the most-used, most first. Each tag chip plays your tracks with it, opens them, or searches the tag everywhere. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
+- **Your channel** (signed in): avatar, name, track and follower counts, whether it is live (here or elsewhere), Play, Add track, one broadcast button (Broadcast, or Stop while live), and your tags: the ones chosen in the description's #tags if it has any, else the most-used, most first. Each tag chip plays your tracks with it, opens them, or searches the tag everywhere. A dismissible checklist follows until the channel has a track, a follow and an image. When only the follow is missing, the checklist sits at the top of the latest tracks instead.
 - **Live now**: channels broadcasting, the ones you follow first. It is always there, one card tall: a placeholder while it loads, and "Nobody's live right now" when no one is, with a hint to go live if you have a channel. Each deck's track title links to the track on the channel when it is saved there; an unsaved one, such as a Discogs find, stays plain text.
 - **Latest tracks**: the newest 7 from the channels you follow, else from everyone, and a link to more. The list keeps the height of 7 rows, so a short or empty feed moves nothing below it.
 - **Channels you follow**, minus the live ones.
