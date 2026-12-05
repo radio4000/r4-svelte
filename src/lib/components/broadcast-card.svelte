@@ -1,8 +1,8 @@
 <script>
 	/**
 	 * A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen along.
-	 * Every card is the same height, whatever its deck count: the decks get two lines (one deck's title may wrap
-	 * onto both), and past two decks a footer line says how many more. The listen button sits in the header row, so there is no row of its own.
+	 * Each deck gets one line; a long title is cut with an ellipsis, as on track cards. Past two decks a footer line says
+	 * how many more. The listen button sits in the header row, so there is no row of its own.
 	 */
 	import {resolve} from '$app/paths'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -91,11 +91,7 @@
 	)
 </script>
 
-<article
-	class="broadcast-card"
-	data-playing={rows.some((row) => row.playing)}
-	data-single={rows.length === 1}
->
+<article class="broadcast-card" data-playing={rows.some((row) => row.playing)}>
 	<a href={resolve('/[slug]', {slug: channel.slug})}>
 		<ChannelAvatar id={channel.image} alt={channel.name} />
 	</a>
@@ -216,26 +212,7 @@
 		padding: 0;
 		list-style: none;
 		min-width: 0;
-		/* Two deck lines, used or not, so every card is as tall */
-		height: calc(2lh + var(--space-1));
 		overflow: hidden;
-	}
-
-	/* A single deck may use both lines for a long title */
-	[data-single='true'] li {
-		align-items: flex-start;
-
-		.title {
-			white-space: normal;
-			display: -webkit-box;
-			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
-		}
-
-		.bars {
-			margin-top: 0.3lh;
-		}
 	}
 
 	li {
