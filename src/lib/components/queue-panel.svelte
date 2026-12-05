@@ -217,6 +217,11 @@
 		border-radius: 0;
 	}
 
+	/* Rows stay flush, but the thumbnail follows the corner setting. */
+	main :global(article.track-card .artwork) {
+		border-radius: var(--media-radius);
+	}
+
 	.empty-state {
 		display: flex;
 		flex-direction: column;

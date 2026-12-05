@@ -50,8 +50,8 @@
 	   single step number for both themes was too strong in light mode and too
 	   weak in dark mode. */
 	--color-interface: var(--gray-1);
-	--color-interface-elevated: light-dark(var(--gray-2), var(--gray-4));
-	--color-interface-border: light-dark(var(--gray-4), var(--gray-6));
+	--color-interface-elevated: light-dark(var(--gray-2), var(--gray-3));
+	--color-interface-border: light-dark(var(--gray-4), var(--gray-5));
 	--color-control-border: var(--color-interface-border);
 	/* Two background tones, one step apart, both clearly off the page (--gray-1):
 	   --color-card for every card (channel, live, track rows, homepage sections),
