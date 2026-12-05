@@ -34,6 +34,8 @@ Your other tabs and devices see your channel live in `broadcastsCollection` with
 
 Listeners continuously compare local playback against expected broadcast position.
 
+A listener can play, pause, skip and seek. That detaches the deck (`deck.listening_detached`): `syncDeckToBroadcastState` skips it, so the 5 s state messages stop pulling it back, until Sync (`resyncBroadcastDeck`) clears the flag and jumps to the broadcaster's track and position. Session-only; joining again starts attached.
+
 ## Files
 
 - `src/lib/broadcast.js` — core logic (realtime channels, join, send, liveness)

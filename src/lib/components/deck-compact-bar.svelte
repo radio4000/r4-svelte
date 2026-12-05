@@ -15,7 +15,7 @@
 	import {isDbId, isMobileViewport} from '#lib/utils.js'
 	import {isGroupControlDeck, sortedListeningDeckIds} from '#lib/deck.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
-	import {followsClock} from '#lib/player/deck-mode.js'
+	import {followsClock, detachFromBroadcast} from '#lib/player/deck-mode.js'
 	import {pendingResumeSeconds, takeResumePosition} from '#lib/player/resume-position.svelte.js'
 	import {getActiveQueue, canPlay, canPrev, canNext} from '#lib/player/queue.js'
 	import {parseUrl} from 'media-now/parse-url'
@@ -71,6 +71,7 @@
 	let canNextFromQueue = $derived(canNext(activeQueue, track?.id))
 
 	let clocked = $derived(followsClock(deck))
+	let listening = $derived(Boolean(deck?.listening_to_channel_id))
 
 	let deckMenu = $state(/** @type {{close: () => void} | undefined} */ (undefined))
 </script>
@@ -101,9 +102,9 @@
 				mediaDuration={deck?.media_duration ?? NaN}
 				trackDuration={displayTrack?.duration}
 				isPlaying={Boolean(deck?.is_playing)}
-				disabled={Boolean(deck?.listening_to_channel_id)}
 				onseek={(val) => {
 					takeResumePosition(deckId)
+					detachFromBroadcast(deck)
 					if (deck) {
 						deck.media_current_time = val
 						deck.cued = false
@@ -152,9 +153,11 @@
 				<SpeedControl {deckId} {provider} />
 			{/if}
 			<menu class="deck-transport">
-				<!-- Same buttons in the same order in every mode; a deck that follows a clock
-				     (auto radio, a live broadcast) has no prev/next/shuffle. -->
-				{#if !clocked}
+				<!-- Same buttons in the same order in every mode. Auto radio has no prev/next;
+				     a listener has them, and using any transport control detaches the deck from
+				     the broadcast until Sync. Speed, shuffle and (for listeners) volume follow
+				     the clock or the broadcaster, so they don't show. -->
+				{#if !deck?.auto_radio}
 					<button
 						onclick={() => previous(deckId, 'user_prev')}
 						aria-label={m.player_compact_prev()}
@@ -178,7 +181,7 @@
 				>
 					<Icon icon={deck?.is_playing ? 'pause' : 'play-fill'} />
 				</button>
-				{#if !clocked}
+				{#if !deck?.auto_radio}
 					<button
 						onclick={() => next(deckId, 'user_next')}
 						aria-label={m.player_compact_next()}
@@ -188,7 +191,7 @@
 						<Icon icon="next-fill" />
 					</button>
 				{/if}
-				<VolumeControl {deckId} />
+				{#if !listening}<VolumeControl {deckId} />{/if}
 				{#if !clocked && activeQueue.length > 2}
 					<button
 						onclick={() => toggleShuffle(deckId)}

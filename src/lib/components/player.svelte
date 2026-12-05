@@ -22,7 +22,7 @@
 	import {scheduleAt, toAutoTracks, AUTO_RADIO_SYNC_GRACE_MS} from '#lib/player/auto-radio.js'
 	import {serializeView} from '#lib/views.js'
 	import {trackEnded, resyncAutoRadio} from '#lib/player/auto-radio-actions.js'
-	import {followsClock} from '#lib/player/deck-mode.js'
+	import {followsClock, detachFromBroadcast} from '#lib/player/deck-mode.js'
 	import {calculateSeekTime, DRIFT_TOLERANCE_SECONDS} from '#lib/broadcast-utils.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
 	import {createMediaSession} from '#lib/player/media-session.svelte.js'
@@ -636,9 +636,9 @@
 				{mediaDuration}
 				trackDuration={track?.duration}
 				isPlaying={Boolean(deck?.is_playing)}
-				disabled={isListeningToBroadcast}
 				onseek={(val) => {
 					takeResumePosition(deckId)
+					detachFromBroadcast(deck)
 					if (deck) {
 						deck.media_current_time = val
 						deck.cued = false
@@ -668,13 +668,13 @@
 			{/if}
 		</footer>
 
-		<!-- Same buttons in the same order in every mode (see deck-compact-bar); a deck that
-		     follows a clock (auto radio, a live broadcast) has no prev/next/speed/shuffle. -->
+		<!-- Same buttons in the same order in every mode; see deck-compact-bar for which
+		     show when. -->
 		<menu class="controls">
-			{#if !followsClock(deck)}{@render btnPrev()}{/if}
+			{#if !deck?.auto_radio}{@render btnPrev()}{/if}
 			{@render btnPlay()}
-			{#if !followsClock(deck)}{@render btnNext()}{/if}
-			<VolumeControl {deckId} />
+			{#if !deck?.auto_radio}{@render btnNext()}{/if}
+			{#if !isListeningToBroadcast}<VolumeControl {deckId} />{/if}
 			{#if !followsClock(deck)}
 				<SpeedControl {deckId} {provider} />
 				{#if activeQueue.length > 2}
