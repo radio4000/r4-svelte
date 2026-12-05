@@ -25,7 +25,14 @@
 		shuffleArray,
 		shuffleSeed
 	} from '#lib/utils.js'
-	import {joinAutoRadio, loadDeckView, newestFirst, playTrack, toggleChannelPlay} from '#lib/api.js'
+	import {
+		joinAutoRadio,
+		loadDeckView,
+		newestFirst,
+		playTrack,
+		toggleChannelPlay,
+		togglePlayPause
+	} from '#lib/api.js'
 	import {findChannelDeck, isBroadcasting} from '#lib/deck.js'
 	import {appPresence, channelPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
@@ -45,11 +52,16 @@
 	import SearchInput from '#lib/components/search-input.svelte'
 	import Seo from '#lib/components/seo.svelte'
 	import * as m from '#lib/paraglide/messages.js'
+	import OnAir from './on-air.svelte'
+	import PlayRows from './play-rows.svelte'
+	import {toHistoryPlays} from './history/history-plays.js'
+	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 
 	const FEATURED_COUNT = 12
 	const FEATURED_COUNT_LOGGEDOUT = 20
 	const FEATURED_DAYS = 30
 	const LATEST_COUNT = 7
+	const RECENT_COUNT = 20
 	const TAG_COUNT = 13
 
 	const isSignedIn = $derived(!!appState.user)
@@ -141,11 +153,48 @@
 	const liveIds = $derived(new Set(liveBroadcasts.map((b) => b.channel_id)))
 	// Your channel's status on its card: live from this tab, or from another tab or device
 	const ownLiveHere = $derived(isBroadcasting(appState.decks, userChannel?.id))
+	// Live from this tab, the on-air parts (OnAir) join the homepage under your card
+	const onAirDeckId = $derived(
+		userChannel && ownLiveHere
+			? Object.values(appState.decks).find((d) => d.broadcasting_channel_id === userChannel.id)?.id
+			: undefined
+	)
+	// On air, the card's Play/Pause is the broadcast's: Pause while any deck on air plays (and
+	// pauses them all), Play resumes the active deck. Off air it plays your channel, which on
+	// air would swap the active deck's track for everyone.
+	const onAirDecks = $derived(
+		onAirDeckId == null
+			? []
+			: Object.values(appState.decks).filter((d) => !d.listening_to_channel_id)
+	)
+	const cardPlaying = $derived(
+		onAirDeckId == null ? Boolean(ownDeck?.is_playing) : onAirDecks.some((d) => d.is_playing)
+	)
+	function cardPlay() {
+		if (!userChannel) return
+		if (onAirDeckId == null) return toggleChannelPlay(userChannel)
+		const playing = onAirDecks.filter((d) => d.is_playing)
+		if (playing.length) for (const d of playing) togglePlayPause(d.id)
+		else togglePlayPause(appState.active_deck_id)
+	}
 	const ownLiveElsewhere = $derived(
 		!ownLiveHere && (broadcastsQuery.data ?? []).some((b) => b.channel_id === userChannel?.id)
 	)
 	const ownListeners = $derived(
 		userChannel ? (channelPresence[userChannel.slug]?.broadcast ?? 0) : 0
+	)
+	// Recently played: your last plays here, any channel, from local play history (as /history)
+	const recentQuery = useLiveQuery((q) =>
+		isSignedIn
+			? q
+					.from({ev: captureEventsCollection})
+					.where(({ev}) => eq(ev.event, 'player:track_play'))
+					.orderBy(({ev}) => ev.created_at, {direction: 'desc', stringSort: 'lexical'})
+					.limit(RECENT_COUNT)
+			: null
+	)
+	const recentPlays = $derived(
+		toHistoryPlays(recentQuery.data ?? [], (id) => tracksCollection.get(id))
 	)
 	const followedChannels = $derived(follows.followedChannels.filter((c) => !liveIds.has(c.id)))
 
@@ -326,14 +375,9 @@
 			<menu>
 				{#if userChannel.track_count}
 					<li>
-						<button
-							type="button"
-							class="btn"
-							aria-pressed={Boolean(ownDeck?.is_playing)}
-							onclick={() => toggleChannelPlay(userChannel)}
-						>
-							<Icon icon={ownDeck?.is_playing ? 'pause' : 'play-fill'} />
-							{ownDeck?.is_playing ? m.common_pause() : m.common_play()}
+						<button type="button" class="btn" aria-pressed={cardPlaying} onclick={cardPlay}>
+							<Icon icon={cardPlaying ? 'pause' : 'play-fill'} />
+							{cardPlaying ? m.common_pause() : m.common_play()}
 						</button>
 					</li>
 				{/if}
@@ -390,10 +434,17 @@
 		</section>
 	{/if}
 
-	{#if onboardingTop}{@render onboarding()}{/if}
+	<!-- On air from this tab: what you play, who listens and what's next, under your card -->
+	{#if userChannel && onAirDeckId != null}
+		<OnAir channel={userChannel} />
+	{/if}
 
-	<!-- Live is what is most special here, so it comes first, and only when someone is live -->
-	{#if channelKnown && liveBroadcasts.length}
+	<!-- On air the feed is hidden, so its checklist shows here -->
+	{#if onboardingTop || (onAirDeckId != null && onboardingInFeed)}{@render onboarding()}{/if}
+
+	<!-- Live is what is most special here, so it comes first, and only when someone is live.
+	     Not while you broadcast: Listen replaces your decks, which ends your broadcast. -->
+	{#if channelKnown && liveBroadcasts.length && onAirDeckId == null}
 		<section data-live>
 			<header>
 				<h2>{m.home_broadcasting()}</h2>
@@ -407,8 +458,9 @@
 		</section>
 	{/if}
 
-	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest -->
-	{#if channelKnown}
+	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest.
+	     On air, the feed, follows and featured give way: you're playing, not browsing. -->
+	{#if channelKnown && onAirDeckId == null}
 		<section>
 			<header>
 				<h2>{followedSlugs ? m.home_latest_following() : m.home_latest()}</h2>
@@ -442,6 +494,16 @@
 					: resolve('explore/tracks/recent')}>{m.home_latest_more()}</a
 			>
 		</section>
+
+		{#if recentPlays.length}
+			<section>
+				<header>
+					<h2>{m.home_recently_played()}</h2>
+					<a href={resolve('/history')}>{m.home_show_all()}</a>
+				</header>
+				<PlayRows plays={recentPlays} ownSlug={userChannel?.slug} />
+			</section>
+		{/if}
 
 		{#if userChannel && followedChannels.length}
 			<section>
