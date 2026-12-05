@@ -92,7 +92,7 @@
 	)
 </script>
 
-<article class="broadcast-card" data-playing={rows.some((row) => row.playing)}>
+<article class="broadcast-card">
 	<a href={resolve('/[slug]', {slug: channel.slug})}>
 		<ChannelAvatar id={channel.image} alt={channel.name} />
 	</a>
@@ -156,9 +156,10 @@
 		gap: var(--space-1) var(--space-2);
 		width: min(20rem, 85vw);
 		padding: var(--space-2);
-		border: 1px solid var(--accent-6);
+		/* A plain card: the LIVE badge is its one live cue */
+		border: 1px solid var(--color-interface-border);
 		border-radius: var(--border-radius);
-		background: linear-gradient(135deg, var(--accent-3), var(--color-card) 60%);
+		background: var(--color-card);
 
 		> a {
 			grid-area: avatar;
@@ -166,8 +167,8 @@
 			display: flex;
 			/* Same corners as the image, so the ring hugs it instead of floating round it */
 			border-radius: var(--media-radius);
-			/* The ring breathes while the deck plays */
-			outline: 2px solid var(--accent-9);
+			/* A quiet ring, no colour and still */
+			outline: 1px solid var(--color-interface-border);
 			outline-offset: 2px;
 		}
 	}
@@ -271,8 +272,10 @@
 		color: var(--gray-10);
 	}
 
+	/* Moves while its deck plays, still when paused */
 	.bars {
 		display: inline-flex;
+		color: var(--gray-10);
 		align-items: flex-end;
 		gap: 2px;
 		height: 0.9em;
@@ -281,18 +284,12 @@
 		i {
 			width: 3px;
 			height: 40%;
-			background: var(--accent-9);
+			background: currentColor;
 			border-radius: 1px;
 		}
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
-		.broadcast-card[data-playing='true'] {
-			> a {
-				animation: breathe 2.4s ease-in-out infinite;
-			}
-		}
-
 		li[data-playing='true'] {
 			.bars i {
 				animation: bar 0.9s ease-in-out infinite alternate;
@@ -305,13 +302,6 @@
 			.bars i:nth-child(3) {
 				animation-delay: -0.6s;
 			}
-		}
-	}
-
-	@keyframes breathe {
-		50% {
-			outline-offset: 4px;
-			outline-color: var(--accent-6);
 		}
 	}
 
