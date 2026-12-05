@@ -12,7 +12,7 @@
 	} from '#lib/api.js'
 	import {deleteTrack} from '#lib/collections/tracks.js'
 	import {channelsCollection} from '#lib/collections/channels.js'
-	import {appState} from '#lib/app-state.svelte.js'
+	import {appState, canEditChannel} from '#lib/app-state.svelte.js'
 	import {trackAddSearchParams} from '#lib/track-add.js'
 	import type {Track, Channel} from '#lib/types.js'
 	import Icon from './icon.svelte'
@@ -60,7 +60,7 @@
 		onPlay,
 		showImage = true,
 		showSlug = false,
-		canEdit = false,
+		canEdit: canEditProp,
 		showMenu = true,
 		onTagClick,
 		onMentionClick,
@@ -76,6 +76,17 @@
 
 	const permalink = $derived(`/${track?.slug}/tracks/${track?.id}`)
 	const isRealTrack = $derived(isDbId(track?.id))
+	// Unless the parent decides, you can edit a track when you own the channel it belongs to
+	const canEdit = $derived(
+		canEditProp ??
+			Boolean(
+				appState.user &&
+				track?.slug &&
+				[...channelsCollection.state.values()].some(
+					(ch) => ch.slug === track.slug && canEditChannel(ch.id)
+				)
+			)
+	)
 	// The menu's middle group (the track itself) can be empty, e.g. a local track in embed mode
 	const showTrackGroup = $derived(
 		!appState.embed_mode || isRealTrack || Boolean(onLocate) || canEdit
