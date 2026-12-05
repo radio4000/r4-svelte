@@ -1,8 +1,9 @@
 <script>
 	/**
-	 * A live broadcast: the channel, what it plays right now and for how long, who listens, and a button to listen along.
-	 * Each deck gets one line; a long title is cut with an ellipsis, as on track cards. Past two decks a footer line says
-	 * how many more. The listen button sits in the header row, so there is no row of its own.
+	 * A live broadcast: the channel, what it plays right now, and a bottom row with how long it has been live,
+	 * who listens and a button to listen. Each deck gets one line; a long title is cut with an ellipsis, as on track
+	 * cards. Past two decks a line says how many more. The button sets the bottom row's height, so cards in a row
+	 * line up whether or not anyone listens.
 	 */
 	import {resolve} from '$app/paths'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -91,24 +92,13 @@
 	)
 </script>
 
-<article class="broadcast-card" data-playing={rows.some((row) => row.playing)}>
+<article class="broadcast-card">
 	<a href={resolve('/[slug]', {slug: channel.slug})}>
 		<ChannelAvatar id={channel.image} alt={channel.name} />
 	</a>
 	<header>
 		<a href={resolve('/[slug]', {slug: channel.slug})}>@{channel.slug}</a>
-		<small><mark>{m.status_live_short()}</mark> {liveFor}</small>
 	</header>
-	<button
-		type="button"
-		class="btn"
-		class:primary={!isListening}
-		aria-pressed={isListening}
-		onclick={() => joinBroadcast(appState.active_deck_id, channel.id)}
-	>
-		<Icon icon="signal" />
-		{isListening ? m.broadcast_card_listening() : m.broadcasts_join()}
-	</button>
 	<ul>
 		{#each rows.slice(0, MAX_DECK_ROWS) as row, i (i)}
 			<li data-playing={row.playing}>
@@ -121,39 +111,55 @@
 				{#if row.position != null}<time>{formatDuration(row.position)}</time>{/if}
 			</li>
 		{/each}
-	</ul>
-	{#if rows.length > MAX_DECK_ROWS || listeners}
-		<footer>
-			{#if rows.length > MAX_DECK_ROWS}
+		{#if rows.length > MAX_DECK_ROWS}
+			<li class="more">
 				<small>{m.broadcast_card_more_decks({count: rows.length - MAX_DECK_ROWS})}</small>
-			{/if}
-			{#if listeners}
-				<small>
-					<Icon icon="users" size={14} />
-					{listeners === 1
-						? m.presence_count_listener_one({count: listeners})
-						: m.presence_count_listener_other({count: listeners})}
-				</small>
-			{/if}
-		</footer>
-	{/if}
+			</li>
+		{/if}
+	</ul>
+	<!-- The button sets the row's height, so it is the same with or without listeners -->
+	<footer>
+		<small><mark>{m.status_live_short()}</mark> {liveFor}</small>
+		{#if listeners}
+			{@const label =
+				listeners === 1
+					? m.presence_count_listener_one({count: listeners})
+					: m.presence_count_listener_other({count: listeners})}
+			<small class="listeners" title={label}>
+				<Icon icon="users" size={14} />
+				<span aria-hidden="true">{listeners}</span>
+				<span class="visually-hidden">{label}</span>
+			</small>
+		{/if}
+		<button
+			type="button"
+			class="btn"
+			class:primary={!isListening}
+			aria-pressed={isListening}
+			onclick={() => joinBroadcast(appState.active_deck_id, channel.id)}
+		>
+			<Icon icon="signal" />
+			{isListening ? m.broadcast_card_listening() : m.broadcasts_join()}
+		</button>
+	</footer>
 </article>
 
 <style>
 	.broadcast-card {
 		display: grid;
-		grid-template-columns: 3rem 1fr auto;
+		grid-template-columns: 3rem minmax(0, 1fr);
 		grid-template-areas:
-			'avatar header action'
-			'track track track'
-			'footer footer footer';
+			'avatar header'
+			'track track'
+			'footer footer';
 		align-items: center;
 		gap: var(--space-1) var(--space-2);
 		width: min(20rem, 85vw);
 		padding: var(--space-2);
-		border: 1px solid var(--accent-6);
+		/* A plain card: the LIVE badge is its one live cue */
+		border: 1px solid var(--color-interface-border);
 		border-radius: var(--border-radius);
-		background: linear-gradient(135deg, var(--accent-3), var(--color-card) 60%);
+		background: var(--color-card);
 
 		> a {
 			grid-area: avatar;
@@ -161,17 +167,14 @@
 			display: flex;
 			/* Same corners as the image, so the ring hugs it instead of floating round it */
 			border-radius: var(--media-radius);
-			/* The ring breathes while the deck plays */
-			outline: 2px solid var(--accent-9);
+			/* A quiet ring, no colour and still */
+			outline: 1px solid var(--color-interface-border);
 			outline-offset: 2px;
 		}
 	}
 
 	header {
 		grid-area: header;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
 		min-width: 0;
 
 		a {
@@ -180,27 +183,17 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-		}
-
-		small {
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			color: var(--gray-10);
-		}
-
-		mark {
-			padding: 0 var(--space-1);
-			border-radius: var(--border-radius);
-			background: light-dark(var(--accent-9), var(--accent-7));
-			color: light-dark(var(--gray-1), var(--gray-12));
-			font-weight: 700;
+			display: block;
+			font-size: var(--font-5);
 		}
 	}
 
-	.broadcast-card > button {
-		grid-area: action;
-		min-height: 44px;
+	footer mark {
+		padding: 0 var(--space-1);
+		border-radius: var(--border-radius);
+		background: light-dark(var(--accent-9), var(--accent-7));
+		color: light-dark(var(--gray-1), var(--gray-12));
+		font-weight: 700;
 	}
 
 	ul {
@@ -246,24 +239,43 @@
 		}
 	}
 
+	/* LIVE and for how long, listeners, then Listen on the right */
 	footer {
 		grid-area: footer;
 		display: flex;
 		align-items: center;
-		justify-content: flex-start;
-
 		gap: var(--space-2);
+		min-width: 0;
 
 		small {
 			display: inline-flex;
 			align-items: center;
 			gap: var(--space-1);
+			min-width: 0;
+			white-space: nowrap;
 			color: var(--gray-10);
+		}
+
+		small:first-child {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		button {
+			flex-shrink: 0;
+			margin-inline-start: auto;
+			min-height: 44px;
 		}
 	}
 
+	li.more small {
+		color: var(--gray-10);
+	}
+
+	/* Moves while its deck plays, still when paused */
 	.bars {
 		display: inline-flex;
+		color: var(--gray-10);
 		align-items: flex-end;
 		gap: 2px;
 		height: 0.9em;
@@ -272,18 +284,12 @@
 		i {
 			width: 3px;
 			height: 40%;
-			background: var(--accent-9);
+			background: currentColor;
 			border-radius: 1px;
 		}
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
-		.broadcast-card[data-playing='true'] {
-			> a {
-				animation: breathe 2.4s ease-in-out infinite;
-			}
-		}
-
 		li[data-playing='true'] {
 			.bars i {
 				animation: bar 0.9s ease-in-out infinite alternate;
@@ -296,13 +302,6 @@
 			.bars i:nth-child(3) {
 				animation-delay: -0.6s;
 			}
-		}
-	}
-
-	@keyframes breathe {
-		50% {
-			outline-offset: 4px;
-			outline-color: var(--accent-6);
 		}
 	}
 

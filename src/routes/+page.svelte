@@ -26,8 +26,8 @@
 		shuffleSeed
 	} from '#lib/utils.js'
 	import {loadDeckView, newestFirst, playTrack, toggleChannelPlay} from '#lib/api.js'
-	import {findChannelDeck} from '#lib/deck.js'
-	import {appPresence} from '#lib/presence.svelte.js'
+	import {findChannelDeck, isBroadcasting} from '#lib/deck.js'
+	import {appPresence, channelPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import ChannelCard from '#lib/components/channel-card.svelte'
 	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
@@ -37,6 +37,7 @@
 	import Tracklist from '#lib/components/tracklist.svelte'
 	import Dialog from '#lib/components/dialog.svelte'
 	import Icon from '#lib/components/icon.svelte'
+	import PresenceCount from '#lib/components/presence-count.svelte'
 	import PageHeader from '#lib/components/page-header.svelte'
 	import SearchInput from '#lib/components/search-input.svelte'
 	import Seo from '#lib/components/seo.svelte'
@@ -127,6 +128,14 @@
 			)
 	)
 	const liveIds = $derived(new Set(liveBroadcasts.map((b) => b.channel_id)))
+	// Your channel's status on its card: live from this tab, or from another tab or device
+	const ownLiveHere = $derived(isBroadcasting(appState.decks, userChannel?.id))
+	const ownLiveElsewhere = $derived(
+		!ownLiveHere && (broadcastsQuery.data ?? []).some((b) => b.channel_id === userChannel?.id)
+	)
+	const ownListeners = $derived(
+		userChannel ? (channelPresence[userChannel.slug]?.broadcast ?? 0) : 0
+	)
 	const followedChannels = $derived(follows.followedChannels.filter((c) => !liveIds.has(c.id)))
 
 	// Latest tracks: from the channels you follow, else from everyone
@@ -284,12 +293,20 @@
 			</a>
 			<hgroup>
 				<h2><a href={resolve('/[slug]', {slug: userChannel.slug})}>{userChannel.name}</a></h2>
+				<!-- Each stat holds together; a narrow card wraps between them, never inside one -->
 				<p>
+					{#if ownLiveHere || ownLiveElsewhere}
+						<span class="live">
+							<Icon icon="signal" size={14} />
+							{ownLiveHere ? m.status_broadcasting() : m.broadcast_live_elsewhere()}
+							<PresenceCount count={ownListeners} />
+						</span>
+					{/if}
 					<a href={resolve('/[slug]/tracks', {slug: userChannel.slug})}
 						>{m.home_dashboard_tracks()} {(userChannel.track_count ?? 0).toLocaleString()}</a
 					>
 					{#if followerConn.ids.length}
-						· <a href={resolve('/[slug]/followers', {slug: userChannel.slug})}
+						<a href={resolve('/[slug]/followers', {slug: userChannel.slug})}
 							>{m.nav_followers()} {followerConn.ids.length.toLocaleString()}</a
 						>
 					{/if}
@@ -310,7 +327,7 @@
 					</li>
 				{/if}
 				<li><AddTrackDialog label={m.track_add_title()} /></li>
-				<li><BroadcastToggle channel={userChannel} inline /></li>
+				<li><BroadcastToggle channel={userChannel} card /></li>
 			</menu>
 			{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady && !ownTracksQuery.isLoadingError}
 				<ul aria-hidden="true">{@render chipsSkeleton(true)}</ul>
@@ -477,6 +494,8 @@
 
 <style>
 	r4-home {
+		/* The card at the top asks this, not the window: an open deck narrows the column */
+		container: home / inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
@@ -690,15 +709,16 @@
 		padding-inline: 0;
 	}
 
+	/* Your channel follows the home column, not the window: beside an open deck the column
+	   is narrow on a wide screen. Wide, it is one row: avatar, name and stats, actions.
+	   Narrower, the actions get their own row of even buttons that wrap. */
 	[data-own] {
-		/* Live elsewhere's Listen along and Stop sit in the row only when it fits
-		   them beside the channel name (see BroadcastToggle `inline`) */
-		container-type: inline-size;
 		display: grid;
-		grid-template-columns: 3.5rem 1fr auto;
+		grid-template-columns: 3.5rem minmax(0, 1fr);
 		grid-template-areas:
-			'avatar title actions'
-			'tags tags tags';
+			'avatar title'
+			'actions actions'
+			'tags tags';
 		align-items: center;
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-3);
@@ -716,54 +736,90 @@
 
 			h2 {
 				margin: 0;
+				overflow-wrap: anywhere;
 				a {
 					text-decoration: none;
 				}
 			}
 
 			p {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0 var(--space-2);
 				margin: 0;
 				font-size: var(--font-3);
 				color: var(--gray-10);
+
+				> * {
+					white-space: nowrap;
+				}
+
 				a {
 					color: inherit;
 				}
+			}
+
+			.live {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.25em;
+				color: var(--accent-9);
 			}
 		}
 
 		> menu {
 			grid-area: actions;
 			display: flex;
+			flex-wrap: wrap;
 			gap: var(--space-1);
 			margin: 0;
 			padding: 0;
 
-			/* Live elsewhere puts its status and actions in one item */
+			/* Each grows to fill its row, so a wrapped row ends flush too */
 			> li {
 				display: flex;
-				gap: var(--space-1);
+				flex: 1 1 auto;
+			}
+
+			/* One size for every action: Add track brings the nav's small label */
+			:global(.btn) {
+				flex: 1;
+				justify-content: center;
+			}
+			:global(.btn-label) {
+				font-size: inherit;
 			}
 		}
 
-		@container (width < 50rem) {
-			:global(.live-elsewhere-inline) {
-				display: none;
-			}
-			:global(.live-elsewhere-menu.live-elsewhere-compact) {
-				display: contents;
-			}
-		}
-
+		/* The tags scroll sideways to the card's edges, and fade there so the cut reads as more */
 		> ul {
 			grid-area: tags;
+			margin-inline: calc(-1 * var(--space-3));
+			padding-inline: var(--space-3);
+			scroll-padding-inline: var(--space-3);
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				#000 var(--space-3),
+				#000 calc(100% - 2 * var(--space-3)),
+				transparent
+			);
 		}
 
-		@media (max-width: 640px) {
-			grid-template-columns: 3.5rem 1fr;
+		/* A long name wraps less, and reads as one block with its stats */
+		@container home (width < 26rem) {
+			hgroup h2 {
+				font-size: var(--font-6);
+				line-height: 1.25;
+			}
+		}
+
+		@container home (width >= 50rem) {
+			grid-template-columns: 3.5rem minmax(0, 1fr) auto;
 			grid-template-areas:
-				'avatar title'
-				'actions actions'
-				'tags tags';
+				'avatar title actions'
+				'tags tags tags';
 		}
 	}
 

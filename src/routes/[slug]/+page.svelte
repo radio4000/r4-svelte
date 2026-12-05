@@ -96,6 +96,8 @@
 		channel?.slug ? (channelPresence[channel.slug]?.broadcast ?? 0) : 0
 	)
 	let liveLoading = $state(false)
+	// A live channel that is not yours leads with Listen; Play, its tracks on your own deck, comes second
+	let listenFirst = $derived(!canEdit && (isChannelLive || isListeningToChannel))
 
 	async function onLiveAction() {
 		if (!channel || liveLoading) return
@@ -239,50 +241,64 @@
 			</small>
 		</div>
 
-		<div class="channel-hero">
+		<!-- One big action. On a live channel that isn't yours, it is Listen (join the broadcast)
+		     and Play, the channel's own tracks on your deck, sits below it. -->
+		{#snippet playButton(hero: boolean)}
 			<button
 				type="button"
 				class={[
 					'btn',
-					'primary',
-					'play-hero',
+					hero ? ['primary', 'play-hero'] : 'secondary-action',
 					{active: isChannelPlaying, drifted: activeAutoDrifted}
 				]}
 				onclick={onPlayAction}
 				disabled={playLoading}
 				{@attach tooltip({content: playTooltip})}
 			>
-				<Icon icon={isChannelPlaying ? 'pause' : 'play-fill'} size={22} />
+				<Icon icon={isChannelPlaying ? 'pause' : 'play-fill'} size={hero ? 22 : 14} />
 				<span>{playLabel}</span>
 			</button>
-			{#if isChannelLive || isListeningToChannel}
-				<button
-					type="button"
-					class={['btn', 'live-action', {active: canEdit ? isChannelLive : isListeningToChannel}]}
-					onclick={onLiveAction}
-					disabled={liveLoading}
-					aria-label={canEdit
-						? isChannelLive
-							? m.broadcast_stop_button()
-							: m.broadcast_start_button()
-						: isListeningToChannel
-							? m.broadcasts_leave()
-							: m.broadcasts_join()}
-				>
-					<Icon icon="signal" size={14} />
-					<span>
-						{#if canEdit}
-							{isChannelLive ? m.broadcast_stop_button() : m.broadcast_start_button()}
-						{:else if isListeningToChannel}
-							{m.status_live_short()}
-						{:else}
-							{m.broadcasts_join()}
-						{/if}
-					</span>
-					{#if livePresenceCount > 0}
-						<PresenceCount count={livePresenceCount} />
+		{/snippet}
+		{#snippet liveButton(hero: boolean)}
+			<button
+				type="button"
+				class={[
+					'btn',
+					hero ? ['primary', 'play-hero'] : 'secondary-action',
+					{active: canEdit ? isChannelLive : isListeningToChannel}
+				]}
+				onclick={onLiveAction}
+				disabled={liveLoading}
+				aria-label={canEdit
+					? isChannelLive
+						? m.broadcast_stop_button()
+						: m.broadcast_start_button()
+					: isListeningToChannel
+						? m.broadcasts_leave()
+						: m.broadcasts_join()}
+			>
+				<Icon icon="signal" size={hero ? 22 : 14} />
+				<span>
+					{#if canEdit}
+						{isChannelLive ? m.broadcast_stop_button() : m.broadcast_start_button()}
+					{:else if isListeningToChannel}
+						{m.broadcast_card_listening()}
+					{:else}
+						{m.broadcasts_join()}
 					{/if}
-				</button>
+				</span>
+				{#if livePresenceCount > 0}
+					<PresenceCount count={livePresenceCount} />
+				{/if}
+			</button>
+		{/snippet}
+		<div class="channel-hero">
+			{#if listenFirst}
+				{@render liveButton(true)}
+				{@render playButton(false)}
+			{:else}
+				{@render playButton(true)}
+				{#if isChannelLive}{@render liveButton(false)}{/if}
 			{/if}
 		</div>
 
@@ -404,7 +420,7 @@
 		gap: var(--space-2);
 	}
 
-	.live-action {
+	.secondary-action {
 		border-radius: calc(var(--border-radius) * 999);
 	}
 
