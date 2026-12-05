@@ -25,7 +25,11 @@
 		<script>
 			try {
 				const t = JSON.parse(localStorage.getItem('r5-app-state'))?.theme
-				if (t === 'light' || t === 'dark') document.documentElement.classList.add(t)
+				if (t === 'light' || t === 'dark') {
+					document.documentElement.classList.add(t)
+					for (const meta of document.querySelectorAll('meta[name="theme-color"]'))
+						meta.content = t === 'dark' ? '#15110b' : '#fefbf7'
+				}
 				if (localStorage.getItem('r5:layout-header-labels-visible') === '0')
 					document.documentElement.classList.add('nav-labels-hidden')
 			} catch {}
