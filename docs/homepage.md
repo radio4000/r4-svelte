@@ -26,6 +26,8 @@ The homepage is one column of sections, top to bottom:
 - **Channels you follow**, minus the live ones.
 - **Featured channels**: a daily pick from the quality pool, 20 for visitors. Signed in, only when you follow no one (12), as a way to find channels; it shows once your follows are in, below the feed, so it moves nothing.
 
+While you broadcast from this tab, the homepage is your station's dashboard instead (`src/routes/on-air.svelte`): the track on air and its time left, how long you've been live, listeners now and this session's peak, the channel link to copy, the next tracks in the broadcast deck's queue, and what played since you went live (from local play history). Stop, and Auto when the deck can run on auto radio. Everything else gives way to a "See your feed" link. Live from another tab or device, the homepage stays as it is.
+
 The sticky header is the same for everyone: the search, on one row. Visitors get popular tags in a row below it that scrolls sideways. Visitors also get network stats in a footer and a welcome dialog. How channels are displayed (grid, list, map) is chosen on `/explore`, not here.
 
 Each section loads on its own and holds still while it does. A section that is always there reserves its size with a skeleton until its rows arrive. Live keeps one card's height whether it is loading, empty or live, so it can sit near the top and land any time without moving what is below. Every card is that height whatever its deck count: two deck lines (one deck's title may wrap onto both), and "+N more" in its footer past two. Following may not show at all, so it sits below the latest tracks. Signed in, the latest tracks wait for your own follows (`authStatus.followsChecked`), so everyone's tracks never show first and then swap out.
