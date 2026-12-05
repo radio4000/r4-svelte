@@ -48,15 +48,10 @@
 	// import {SvelteQueryDevtools} from '@tanstack/svelte-query-devtools'
 	import {queryClient} from '#lib/collections/query-client.js'
 	import {trackAppPresence, untrackAppPresence} from '#lib/presence.svelte.js'
-	import {leaveBroadcast, resyncBroadcastDeck} from '#lib/broadcast.js'
-	import {channelsCollection} from '#lib/collections/channels.js'
 	import TracksKeepalive from '#lib/components/tracks-keepalive.svelte'
 	import LiveTabMarker from '#lib/components/live-tab-marker.svelte'
 	import {tracksCollection} from '#lib/collections/tracks.js'
 	import {queuePinTargets} from '#lib/collections/keepalive.js'
-	import {channelPresence} from '#lib/presence.svelte.js'
-	import Icon from '#lib/components/icon.svelte'
-	import PresenceCount from '#lib/components/presence-count.svelte'
 	import SolidarityBlock from '#lib/components/solidarity-block.svelte'
 	import {isSolidarityDay} from '#lib/solidarity.js'
 
@@ -86,29 +81,11 @@
 	)
 	let allDeckIds = $derived(sortedDeckIds(appState.decks))
 	let compactDeckIds = $derived(allDeckIds.filter((id) => Boolean(appState.decks[id]?.compact)))
-	let compactListeningDeckIds = $derived(
-		compactDeckIds.filter((id) => Boolean(appState.decks[id]?.listening_to_channel_id))
-	)
-	let compactLocalDeckIds = $derived(
-		compactDeckIds.filter((id) => !appState.decks[id]?.listening_to_channel_id)
-	)
-	let compactListeningDecksSynced = $derived(
-		compactListeningDeckIds.length > 0 &&
-			compactListeningDeckIds.every((id) => !appState.decks[id]?.listening_drifted)
-	)
-	// Presence is one entry per tab, so count each broadcast once, however many decks it fills.
-	let compactListenPresenceCount = $derived.by(() => {
-		/** @type {string[]} */
-		const slugs = []
-		for (const id of compactListeningDeckIds) {
-			const channelId = appState.decks[id]?.listening_to_channel_id
-			const slug = channelId && channelsCollection.state.get(channelId)?.slug
-			if (slug && !slugs.includes(slug)) slugs.push(slug)
-		}
-		let total = 0
-		for (const slug of slugs) total += channelPresence[slug]?.broadcast ?? 0
-		return total
-	})
+	// Local decks first, then decks following a broadcast: every one the same card.
+	let compactDeckOrder = $derived([
+		...compactDeckIds.filter((id) => !appState.decks[id]?.listening_to_channel_id),
+		...compactDeckIds.filter((id) => Boolean(appState.decks[id]?.listening_to_channel_id))
+	])
 
 	// Ensure first client render uses persisted locale before any message call runs.
 	if (typeof window !== 'undefined') {
@@ -346,7 +323,7 @@
 						class={['compact-decks', compactDeckIds.length === 0 && 'empty']}
 						aria-label={m.decks_compact_label()}
 					>
-						{#each compactLocalDeckIds as deckId (deckId)}
+						{#each compactDeckOrder as deckId (deckId)}
 							<div
 								class="compact-deck-item"
 								style:--deck-accent={deckAccent(allDeckIds, deckId)}
@@ -355,49 +332,6 @@
 								<DeckCompactBar {deckId} />
 							</div>
 						{/each}
-						{#if compactListeningDeckIds.length}
-							<div class="compact-listening-group">
-								<button
-									class="compact-group-edge left"
-									aria-label={m.broadcasts_leave()}
-									onclick={() => compactListeningDeckIds.forEach((id) => leaveBroadcast(id))}
-								>
-									<Icon icon="close" size={14} />
-								</button>
-								<div class="compact-listening-list">
-									{#each compactListeningDeckIds as deckId (deckId)}
-										<div
-											class="compact-deck-item"
-											style:--deck-accent={deckAccent(allDeckIds, deckId)}
-											transition:fly={{y: 24, duration: 200, easing: cubicOut}}
-										>
-											<DeckCompactBar {deckId} showEdgeControls={false} />
-										</div>
-									{/each}
-								</div>
-								<div class="compact-group-actions">
-									<button
-										class={['compact-group-sync', {active: compactListeningDecksSynced}]}
-										aria-label={compactListeningDecksSynced
-											? m.decks_compact_sync_live()
-											: m.decks_compact_sync_action()}
-										onclick={() => compactListeningDeckIds.forEach((id) => resyncBroadcastDeck(id))}
-									>
-										{#if compactListenPresenceCount > 0}
-											<PresenceCount count={compactListenPresenceCount} corner />
-										{/if}
-										<Icon icon="signal" size={12} />
-									</button>
-									<button
-										class="compact-group-toggle"
-										aria-label={m.player_compact_show_panel()}
-										onclick={() => toggleDeckCompact(compactListeningDeckIds[0])}
-									>
-										<Icon icon="deck-panel" expanded />
-									</button>
-								</div>
-							</div>
-						{/if}
 					</section>
 				</div>
 
@@ -546,58 +480,6 @@
 		border: var(--floating-border);
 	}
 
-	.compact-listening-group {
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		align-items: center;
-		column-gap: var(--space-1);
-		min-width: 0;
-	}
-
-	.compact-listening-list {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-
-	.compact-group-edge {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: var(--space-1) var(--space-2);
-		border-radius: var(--border-radius);
-		align-self: center;
-		min-height: 2rem;
-	}
-
-	.compact-group-edge.left {
-		margin-right: 0.05rem;
-	}
-
-	.compact-group-actions {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
-		align-self: center;
-	}
-
-	.compact-group-sync,
-	.compact-group-toggle {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-1);
-		font-size: var(--font-2);
-		white-space: nowrap;
-		padding: var(--space-1) var(--space-2);
-		min-height: 2rem;
-	}
-
-	.compact-group-sync :global(.presence-count) {
-		margin-right: 0.05rem;
-	}
-
 	.compact-decks :global(.deck-compact-bar) {
 		flex: 0 0 auto;
 		min-width: 0;
@@ -663,10 +545,6 @@
 
 		.compact-decks :global(.deck-compact-bar) {
 			min-width: 0;
-		}
-
-		.compact-group-toggle {
-			display: none;
 		}
 	}
 

@@ -28,6 +28,10 @@ Deck ID 1 (the default) is hidden until it has queued tracks or an active track.
 
 Track lists (a channel's filtered tracks, search results, mentions) offer Play, Queue and New deck on the whole list, plus Auto where auto radio can cover it.
 
+## One deck in every mode
+
+Normal, auto radio, listening to a broadcast and broadcasting share one card and one control order, compact (`deck-compact-bar.svelte`) and full (`player.svelte`): Prev, Play, Next, Volume, Speed, Shuffle, then the mode buttons (`deck-mode-buttons.svelte`), then the menu. Auto radio drops Prev, Next, Speed and Shuffle. A listener keeps Prev, Play, Next and seeking but not Volume, Speed or Shuffle, which follow the broadcaster. The mode buttons are the only cue: ∞ for auto, the signal for live. Filled means in the mode and in sync: a click leaves auto or stops your broadcast. A listener who plays, pauses, skips or seeks takes the deck over (`listening_detached`, `detachFromBroadcast` in `player/deck-mode.ts`): broadcast state stops applying, the button goes outlined, and Sync (`resyncBroadcastDeck`) jumps back to the broadcaster's track and position. Drift shows the same way. Leave broadcast is in the deck menu. On a mini bar (≤1024px) only Play and the button of the mode the deck is in stay.
+
 ## Mobile layout behavior
 
 On mobile (≤768px) a deck has two states: compact (bottom bar) or expanded (fullscreen) — the mini-bar/now-playing pattern. The in-strip state isn't reachable through interactions:

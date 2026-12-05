@@ -101,6 +101,8 @@ export interface Deck {
 	auto_radio_synced_at?: number
 	/** computed drift from the broadcast position, 2s tolerance; session-only */
 	listening_drifted?: boolean
+	/** listener took over (play, pause, skip, seek): broadcast state isn't applied until Sync; session-only */
+	listening_detached?: boolean
 	/** UUID of the current play session, used for capture events; session-only */
 	play_id?: string
 	/** ISO timestamp of when the track started */

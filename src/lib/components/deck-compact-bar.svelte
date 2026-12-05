@@ -8,7 +8,6 @@
 		next,
 		previous,
 		getMediaPlayer,
-		rejoinAutoRadio,
 		toggleDeckCompact,
 		expandDeck,
 		toggleShuffle
@@ -16,8 +15,7 @@
 	import {isDbId, isMobileViewport} from '#lib/utils.js'
 	import {isGroupControlDeck, sortedListeningDeckIds} from '#lib/deck.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
-	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
-	import {followsClock} from '#lib/player/deck-mode.js'
+	import {followsClock, detachFromBroadcast} from '#lib/player/deck-mode.js'
 	import {pendingResumeSeconds, takeResumePosition} from '#lib/player/resume-position.svelte.js'
 	import {getActiveQueue, canPlay, canPrev, canNext} from '#lib/player/queue.js'
 	import {parseUrl} from 'media-now/parse-url'
@@ -25,7 +23,7 @@
 	import Icon from '#lib/components/icon.svelte'
 	import PopoverMenu from '#lib/components/popover-menu.svelte'
 	import DeckMenu from '#lib/components/deck-menu.svelte'
-	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
+	import DeckModeButtons from '#lib/components/deck-mode-buttons.svelte'
 	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import TrackCard from '#lib/components/track-card.svelte'
 	import SpeedControl from '#lib/components/speed-control.svelte'
@@ -34,8 +32,8 @@
 	import PlayerProgress from '#lib/components/player-progress.svelte'
 	import {shortcutHint} from '#lib/keyboard.js'
 
-	/** @type {{deckId: number, showEdgeControls?: boolean}} */
-	let {deckId, showEdgeControls = true} = $props()
+	/** @type {{deckId: number}} */
+	let {deckId} = $props()
 
 	let deck = $derived(appState.decks[deckId])
 	let listeningDeckIds = $derived(sortedListeningDeckIds(appState.decks))
@@ -72,6 +70,9 @@
 	let canPrevFromQueue = $derived(canPrev(activeQueue, track?.id))
 	let canNextFromQueue = $derived(canNext(activeQueue, track?.id))
 
+	let clocked = $derived(followsClock(deck))
+	let listening = $derived(Boolean(deck?.listening_to_channel_id))
+
 	let deckMenu = $state(/** @type {{close: () => void} | undefined} */ (undefined))
 </script>
 
@@ -101,9 +102,9 @@
 				mediaDuration={deck?.media_duration ?? NaN}
 				trackDuration={displayTrack?.duration}
 				isPlaying={Boolean(deck?.is_playing)}
-				disabled={Boolean(deck?.listening_to_channel_id)}
 				onseek={(val) => {
 					takeResumePosition(deckId)
+					detachFromBroadcast(deck)
 					if (deck) {
 						deck.media_current_time = val
 						deck.cued = false
@@ -148,11 +149,15 @@
 					{/if}
 				</div>
 			</div>
-			{#if !followsClock(deck)}
+			{#if !clocked}
 				<SpeedControl {deckId} {provider} />
 			{/if}
 			<menu class="deck-transport">
-				{#if !followsClock(deck)}
+				<!-- Same buttons in the same order in every mode. Auto radio has no prev/next;
+				     a listener has them, and using any transport control detaches the deck from
+				     the broadcast until Sync. Speed, shuffle and (for listeners) volume follow
+				     the clock or the broadcaster, so they don't show. -->
+				{#if !deck?.auto_radio}
 					<button
 						onclick={() => previous(deckId, 'user_prev')}
 						aria-label={m.player_compact_prev()}
@@ -161,20 +166,22 @@
 					>
 						<Icon icon="previous-fill" />
 					</button>
-					<button
-						class="play"
-						class:active={deck?.is_playing}
-						onclick={() => togglePlayPause(deckId)}
-						aria-label={m.player_compact_play_pause()}
-						disabled={!canPlayFromQueue}
-						{@attach tooltip({
-							content:
-								(deck?.is_playing ? m.player_tooltip_pause() : m.player_tooltip_play()) +
-								shortcutHint('togglePlayPause')
-						})}
-					>
-						<Icon icon={deck?.is_playing ? 'pause' : 'play-fill'} />
-					</button>
+				{/if}
+				<button
+					class="play"
+					class:active={deck?.is_playing}
+					onclick={() => togglePlayPause(deckId)}
+					aria-label={m.player_compact_play_pause()}
+					disabled={!canPlayFromQueue}
+					{@attach tooltip({
+						content:
+							(deck?.is_playing ? m.player_tooltip_pause() : m.player_tooltip_play()) +
+							shortcutHint('togglePlayPause')
+					})}
+				>
+					<Icon icon={deck?.is_playing ? 'pause' : 'play-fill'} />
+				</button>
+				{#if !deck?.auto_radio}
 					<button
 						onclick={() => next(deckId, 'user_next')}
 						aria-label={m.player_compact_next()}
@@ -183,53 +190,28 @@
 					>
 						<Icon icon="next-fill" />
 					</button>
-					<VolumeControl {deckId} />
-					{#if activeQueue.length > 2}
-						<button
-							onclick={() => toggleShuffle(deckId)}
-							class:active={deck?.shuffle}
-							aria-label={m.player_tooltip_shuffle()}
-							{@attach tooltip({
-								content: m.player_tooltip_shuffle() + shortcutHint('toggleShuffle')
-							})}
-						>
-							<Icon icon="shuffle" />
-						</button>
-					{/if}
-					{#if display.autoRadioAvailable}
-						<AutoRadioButton size={14} onclick={() => rejoinAutoRadio(deckId)} />
-					{/if}
-				{:else if deck?.auto_radio}
+				{/if}
+				{#if !listening}<VolumeControl {deckId} />{/if}
+				{#if !clocked && activeQueue.length > 2}
 					<button
-						class="play"
-						class:active={deck?.is_playing}
-						onclick={() => togglePlayPause(deckId)}
-						aria-label={m.player_compact_play_pause()}
-						disabled={!canPlayFromQueue}
+						onclick={() => toggleShuffle(deckId)}
+						class:active={deck?.shuffle}
+						aria-label={m.player_tooltip_shuffle()}
 						{@attach tooltip({
-							content:
-								(deck?.is_playing ? m.player_tooltip_pause() : m.player_tooltip_play()) +
-								shortcutHint('togglePlayPause')
+							content: m.player_tooltip_shuffle() + shortcutHint('toggleShuffle')
 						})}
 					>
-						<Icon icon={deck?.is_playing ? 'pause' : 'play-fill'} />
+						<Icon icon="shuffle" />
 					</button>
-					<VolumeControl {deckId} />
-					<AutoRadioButton
-						class="auto-live"
-						live
-						drifted={!!deck?.auto_radio_drifted}
-						size={14}
-						count={modePresenceCount}
-						onclick={() =>
-							deck?.auto_radio_drifted ? resyncAutoRadio(deckId) : leaveAutoRadio(deckId)}
-					/>
-				{:else if !deck?.listening_to_channel_id}
-					<VolumeControl {deckId} />
 				{/if}
+				<DeckModeButtons
+					{deckId}
+					count={modePresenceCount}
+					autoRadioAvailable={display.autoRadioAvailable}
+				/>
 			</menu>
 			<menu class="deck-actions">
-				{#if showEdgeControls && (!deck?.listening_to_channel_id || isListeningGroupControlDeck)}
+				{#if isListeningGroupControlDeck}
 					<PopoverMenu
 						align="end"
 						valign="top"
@@ -252,7 +234,7 @@
 						/>
 					</PopoverMenu>
 				{/if}
-				{#if showEdgeControls && isListeningGroupControlDeck}
+				{#if isListeningGroupControlDeck}
 					<button
 						class="expand"
 						onclick={() => toggleDeckCompact(deckId)}
@@ -440,9 +422,9 @@
 			pointer-events: none;
 		}
 
-		/* Play stays, and so does Auto while the deck is in auto-radio:
-		   it shows the mode and is how to leave or resync it. */
-		.deck-transport > :global(*:not(.play, .auto-live)) {
+		/* Play stays, and so does the mode button (Auto, Live) while the deck is in
+		   that mode: it shows the mode and is how to leave or resync it. */
+		.deck-transport > :global(*:not(.play, .mode-on)) {
 			display: none;
 		}
 

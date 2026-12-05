@@ -11,6 +11,7 @@ import {loadChannelTracks} from '#lib/player/channel-tracks.js'
 import {openDeck} from '#lib/player/open-deck.js'
 import {newDeckCues, nextStartReason} from '#lib/player/cue.js'
 import {getDeck, clearAutoRadio} from '#lib/decks.js'
+import {detachFromBroadcast} from '#lib/player/deck-mode.js'
 import {
 	clearQueueFilter,
 	getMediaPlayer,
@@ -265,6 +266,7 @@ export function toggleShuffle(deckId: number) {
 /** Advance to the next track and wrap at the end; after a playback error, stop at the queue end instead. */
 export function next(deckId: number, endReason: PlayEndReason) {
 	const deck = getDeck(deckId)
+	if (endReason === 'user_next') detachFromBroadcast(deck)
 	if (!deck?.playlist_track) {
 		log.warn('No current track')
 		return
@@ -293,6 +295,7 @@ export function next(deckId: number, endReason: PlayEndReason) {
 
 export function previous(deckId: number, endReason: PlayEndReason) {
 	const deck = getDeck(deckId)
+	if (endReason === 'user_prev') detachFromBroadcast(deck)
 	if (!deck?.playlist_track) {
 		log.warn('No current track')
 		return

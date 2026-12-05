@@ -205,6 +205,8 @@ export async function resyncBroadcastDeck(deckId) {
 	const deck = appState.decks[deckId]
 	const channelId = deck?.listening_to_channel_id
 	if (!channelId) return
+	// Sync is how a listener who took over follows the broadcast again.
+	deck.listening_detached = false
 
 	log.log(`resyncBroadcastDeck @${label(channelId)} deck:${deckId}`)
 
@@ -875,6 +877,8 @@ async function syncDeckToBroadcastState(deckId, channelId, state, seq) {
 	if (isSuperseded(channelId, seq)) return
 	const deck = appState.decks[deckId]
 	if (!deck) return
+	// The listener took over this deck; it follows again after Sync.
+	if (deck.listening_detached) return
 
 	if (!state?.track_id) {
 		applyRemoteState(deckId, {

@@ -12,6 +12,7 @@ function resetTransientDeckState(deck: Deck): Deck {
 	deck.listening_to_channel_id = undefined
 	deck.auto_radio_drifted = undefined
 	deck.listening_drifted = undefined
+	deck.listening_detached = undefined
 	deck.play_id = undefined
 	deck.track_played_at = undefined
 	deck.seeked_at = undefined

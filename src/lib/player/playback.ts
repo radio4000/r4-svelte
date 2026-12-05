@@ -11,6 +11,7 @@ import {loadChannelTracks} from '#lib/player/channel-tracks.js'
 import {openDeck} from '#lib/player/open-deck.js'
 import {capturePlayHistory} from '#lib/player/play-history.js'
 import {getDeck, clearAutoRadio} from '#lib/decks.js'
+import {detachFromBroadcast} from '#lib/player/deck-mode.js'
 import {normalizeView, type View} from '#lib/views.js'
 import type {ChannelRef, Deck, PlayEndReason, PlayStartReason, Track} from '#lib/types.js'
 
@@ -239,6 +240,7 @@ export function loadDeckView(
 /** Toggle play/pause; if the media element isn't mounted yet, marks playing and starts once it appears. */
 export async function togglePlayPause(deckId: number) {
 	const deck = getDeck(deckId)
+	detachFromBroadcast(deck)
 	let player = getMediaPlayer(deckId)
 	if (deck && (!player || player.paused)) deck.cued = false
 	if (!player) {
