@@ -24,20 +24,19 @@
 	import {broadcastsCollection} from '#lib/collections/broadcasts.js'
 	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 	import {getTrackWithMeta, tracksCollection, watchTracks} from '#lib/collections/tracks.js'
-	import {daysAgoIso} from '#lib/dates.js'
+	import {daysAgoIso, formatDuration} from '#lib/dates.js'
 	import {getLocale} from '#lib/paraglide/runtime.js'
 	import {sortedDeckIds} from '#lib/deck.js'
 	import {getActiveQueue} from '#lib/player/queue.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import {channelUrl, copyToClipboard} from '#lib/share.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
+	import {isDbId} from '#lib/utils.js'
 	import Icon from '#lib/components/icon.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 	import {toHistoryPlays} from './history/history-plays.js'
 	import {upcomingSchedule} from './on-air-schedule.js'
 	import {sessionPlays} from './on-air-session.js'
-	import {buildLane} from './on-air-timeline.js'
-	import Timeline from './on-air-timeline.svelte'
 	import PlayRows from './play-rows.svelte'
 
 	/** Recent play and end events looked through for this session's: about 500 plays */
@@ -137,8 +136,6 @@
 			)
 			return {
 				deck,
-				track,
-				remaining,
 				slots,
 				unknown: slots.some((s) => s.earliest || (!s.duration && !s.skip))
 			}
@@ -156,7 +153,19 @@
 			.limit(SESSION_SCAN)
 	)
 	// A track saved as unplayable, the one the deck stopped on, never reached the air either
-	const sessionEvents = $derived(session ? sessionPlays(eventsQuery.data ?? [], session) : [])
+	const sessionEvents = $derived(
+		session
+			? sessionPlays(
+					eventsQuery.data ?? [],
+					session,
+					decks.map((d) => ({
+						id: d.id,
+						trackId: d.playlist_track,
+						played: d.is_playing || (d.media_current_time ?? 0) > 0
+					}))
+				)
+			: []
+	)
 	const played = $derived(
 		toHistoryPlays(sessionEvents, scheduledTrack).filter((play) => !play.track.playback_error)
 	)
@@ -181,34 +190,6 @@
 		}
 		return ids
 	})
-
-	// A lane per deck: its plays this session, oldest first, then the one on now and what's next.
-	// Plays from before decks were recorded only go in a lone deck's lane.
-	const lanes = $derived(
-		schedules.map(({deck, track, remaining, slots}) => {
-			const plays = played
-				.filter((play) => {
-					const id = playDeck.get(play.id)
-					return id === deck.id || (id == null && !multi)
-				})
-				.map((play) => ({id: play.id, start: Date.parse(play.created_at), track: play.track}))
-				.toReversed()
-			return {
-				label: multi ? deckLabel(deck.id) : '',
-				...buildLane(
-					{
-						id: deck.id,
-						track,
-						position: deck.media_current_time ?? 0,
-						remaining,
-						slots,
-						plays
-					},
-					now
-				)
-			}
-		})
-	)
 
 	// Re-posts of your tracks into other channels: "Add to my radio" credits the source as
 	// `via @slug`, which lands in the track's mentions. Same query as /[slug]/mentions, narrowed
@@ -310,25 +291,69 @@
 	</section>
 {/if}
 
-<!-- This session and up next as one view: a lane per deck, "now" across them -->
+<!-- What comes next on each deck on air, as a possible schedule; a heading per deck only with several -->
 <section data-onair-list>
-	<header>
-		<h2>{m.home_onair_timeline()}</h2>
-	</header>
-	<Timeline {lanes} {now} since={session ? Date.parse(session) : now} {clock} />
-	{#each schedules as { deck, slots, unknown } (deck.id)}
-		{#if unknown || !deck.is_playing || slots.at(-1)?.last}
-			<p>
-				{#if multi}{deckLabel(deck.id)}:{/if}
-				{#if slots.at(-1)?.last}{m.home_onair_schedule_stops()}{/if}
-				{#if !deck.is_playing}{m.home_onair_schedule_paused()}{/if}
-				{#if unknown}{m.home_onair_schedule_unknown()}{/if}
-			</p>
-		{/if}
-	{/each}
+	<header><h2>{m.home_onair_up_next()}</h2></header>
+	<div data-decks={multi || undefined}>
+		{#each schedules as { deck, slots, unknown } (deck.id)}
+			{@const longest = Math.max(1, ...slots.map((s) => s.duration ?? 0))}
+			<div>
+				{#if multi}<h3>{deckLabel(deck.id)}</h3>{/if}
+				{#if slots.length}
+					<ol data-schedule>
+						{#each slots as slot, i (i)}
+							<li class:skip={slot.skip}>
+								<time datetime={new Date(slot.start).toISOString()}
+									>{slot.earliest ? '≥ ' : ''}{clock.format(slot.start)}</time
+								>
+								{#if isDbId(slot.track.id) && slot.track.slug}
+									<a
+										href={resolve('/[slug]/tracks/[tid]/(tabs)', {
+											slug: slot.track.slug,
+											tid: slot.track.id
+										})}
+										>{slot.track.title}{#if slot.track.slug !== channel.slug}<small
+												>@{slot.track.slug}</small
+											>{/if}</a
+									>
+								{:else}
+									<span data-title>{slot.track.title}</span>
+								{/if}
+								<span
+									>{slot.skip
+										? m.home_onair_schedule_skip()
+										: slot.duration
+											? formatDuration(slot.duration)
+											: '?'}</span
+								>
+								{#if slot.duration}
+									<meter
+										min="0"
+										max={longest}
+										value={slot.duration}
+										aria-hidden="true"
+										style:--fill="{(slot.duration / longest) * 100}%"
+									></meter>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+					{#if unknown || !deck.is_playing || slots.at(-1)?.last}
+						<p>
+							{#if slots.at(-1)?.last}{m.home_onair_schedule_stops()}{/if}
+							{#if !deck.is_playing}{m.home_onair_schedule_paused()}{/if}
+							{#if unknown}{m.home_onair_schedule_unknown()}{/if}
+						</p>
+					{/if}
+				{:else}
+					<p>{m.home_onair_up_next_empty()}</p>
+				{/if}
+			</div>
+		{/each}
+	</div>
 </section>
 
-<!-- Every play on air as text, newest first: titles too long for their block read here -->
+<!-- Every play on air, newest first -->
 <section data-onair-list>
 	<header>
 		<h2>{m.home_onair_session()}</h2>
@@ -479,6 +504,97 @@
 
 			form {
 				grid-column: auto;
+			}
+		}
+	}
+
+	/* Several decks: a schedule each, side by side when there's room */
+	[data-decks] {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+		gap: var(--space-3);
+
+		h3 {
+			margin: 0 0 var(--space-1);
+			font-size: var(--font-3);
+			color: var(--gray-10);
+		}
+	}
+
+	/* Start, title and length on one line, a bar as long as the track below it */
+	[data-schedule] {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-variant-numeric: tabular-nums;
+
+		li {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			align-items: baseline;
+			gap: 0 var(--space-2);
+			padding: var(--space-1) var(--space-2);
+			border-radius: var(--border-radius);
+			background: var(--color-card);
+		}
+
+		li.skip {
+			color: var(--gray-9);
+
+			a,
+			[data-title] {
+				text-decoration: line-through;
+			}
+		}
+
+		time,
+		span:not([data-title]) {
+			font-size: var(--font-3);
+			color: var(--gray-10);
+			white-space: nowrap;
+		}
+
+		a,
+		[data-title] {
+			min-width: 0;
+			overflow: hidden;
+			color: inherit;
+			text-decoration: none;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+
+			small {
+				margin-inline-start: 0.4em;
+				color: var(--gray-10);
+			}
+
+			@media (hover: hover) and (pointer: fine) {
+				&:hover {
+					text-decoration: underline;
+				}
+			}
+		}
+
+		/* Drawn by hand: meter styling differs per browser */
+		meter {
+			grid-column: 1 / -1;
+			appearance: none;
+			width: 100%;
+			height: 3px;
+			margin-top: 2px;
+			border: 0;
+			border-radius: 2px;
+			background: linear-gradient(var(--accent-9), var(--accent-9)) no-repeat 0 0 / var(--fill) 100%;
+
+			&::-webkit-meter-bar,
+			&::-webkit-meter-optimum-value {
+				background: none;
+				border: 0;
+			}
+			&::-moz-meter-bar {
+				background: none;
 			}
 		}
 	}
