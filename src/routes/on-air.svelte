@@ -10,14 +10,13 @@
 	 * What the homepage adds below your channel card while you broadcast from this tab: what is
 	 * on air and how long it has left, how long you have been live, who is listening, the link
 	 * to share, re-posts of your tracks, what comes next in the broadcast deck's queue and what
-	 * played since you went live. Auto when the deck can run on auto radio; Stop is on the card.
+	 * played since you went live. Stop and Auto are on the card.
 	 */
 	import {resolve} from '$app/paths'
 	import {eq, inArray} from '@tanstack/db'
 	import {createQuery} from '@tanstack/svelte-query'
 	import {sdk} from '@radio4000/sdk'
 	import {appState} from '#lib/app-state.svelte.js'
-	import {rejoinAutoRadio} from '#lib/api.js'
 	import {broadcastsCollection} from '#lib/collections/broadcasts.js'
 	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 	import {getTrackWithMeta, tracksCollection, watchTracks} from '#lib/collections/tracks.js'
@@ -25,11 +24,9 @@
 	import {getLocale} from '#lib/paraglide/runtime.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
 	import {getActiveQueue} from '#lib/player/queue.js'
-	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import {channelUrl, copyToClipboard} from '#lib/share.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
-	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import TrackCard from '#lib/components/track-card.svelte'
 	import * as m from '#lib/paraglide/messages.js'
@@ -198,18 +195,6 @@
 <section data-onair aria-label={m.home_onair_title()}>
 	<header>
 		<h2><Icon icon="signal" size={16} /> {m.home_onair_title()}</h2>
-		{#if deck?.auto_radio}
-			<AutoRadioButton
-				class="btn"
-				live
-				drifted={!!deck.auto_radio_drifted}
-				showLabel
-				onclick={() =>
-					deck?.auto_radio_drifted ? resyncAutoRadio(deckId) : leaveAutoRadio(deckId)}
-			/>
-		{:else if display.autoRadioAvailable}
-			<AutoRadioButton class="btn" showLabel onclick={() => rejoinAutoRadio(deckId)} />
-		{/if}
 	</header>
 
 	{#if display.displayTrack}
