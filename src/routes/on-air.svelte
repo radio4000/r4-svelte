@@ -13,14 +13,14 @@
 	 * played since you went live. Auto when the deck can run on auto radio; Stop is on the card.
 	 */
 	import {resolve} from '$app/paths'
-	import {eq} from '@tanstack/db'
+	import {eq, inArray} from '@tanstack/db'
 	import {createQuery} from '@tanstack/svelte-query'
 	import {sdk} from '@radio4000/sdk'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {rejoinAutoRadio} from '#lib/api.js'
 	import {broadcastsCollection} from '#lib/collections/broadcasts.js'
 	import {captureEventsCollection} from '#lib/collections/capture-events.js'
-	import {tracksCollection, watchTracks} from '#lib/collections/tracks.js'
+	import {getTrackWithMeta, tracksCollection, watchTracks} from '#lib/collections/tracks.js'
 	import {daysAgoIso, formatDuration} from '#lib/dates.js'
 	import {getLocale} from '#lib/paraglide/runtime.js'
 	import {createDeckDisplay} from '#lib/player/deck-display.svelte.js'
@@ -32,14 +32,14 @@
 	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import Tracklist from '#lib/components/tracklist.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 	import {toHistoryPlays} from './history/history-plays.js'
+	import {upcomingSchedule} from './on-air-schedule.js'
+	import {sessionPlays} from './on-air-session.js'
+	import {playTrack} from '#lib/api.js'
 
-	const UP_NEXT_COUNT = 5
-	const SESSION_COUNT = 10
-	/** Recent plays looked through for this session's; a long session counts up to this many */
-	const SESSION_SCAN = 500
+	/** Recent play and end events looked through for this session's: about 500 plays */
+	const SESSION_SCAN = 1000
 	const MENTIONS_COUNT = 5
 	const MENTIONS_DAYS = 7
 
@@ -103,34 +103,47 @@
 		return tracksCollection.get(id)
 	}
 
-	const upNext = $derived.by(() => {
-		const queue = getActiveQueue(deck)
-		const at = deck?.playlist_track ? queue.indexOf(deck.playlist_track) : -1
-		return queue
-			.slice(at + 1, at + 1 + UP_NEXT_COUNT)
-			.map(loadedTrack)
-			.filter((t) => !!t)
-	})
+	/** A loaded track, with the YouTube duration cached on this device when the track has none
+	 * @param {string} id */
+	function scheduledTrack(id) {
+		const track = loadedTrack(id)
+		if (!track || track.duration != null) return track
+		const duration = getTrackWithMeta(track).youtube_data?.duration
+		return duration ? {...track, duration} : track
+	}
 
-	// What this browser played since going live, newest first; listening to others doesn't count.
-	// The track on air counts too, though it may have started before you went live.
-	const playsQuery = useLiveQuery((q) =>
+	// Up next as a possible schedule: the order next() plays (see on-air-schedule.ts), each
+	// starting when the ones before it have played. Counts from the current track's end.
+	const schedule = $derived(
+		upcomingSchedule(
+			getActiveQueue(deck),
+			deck?.playlist_track,
+			scheduledTrack,
+			now + (Number.isFinite(remaining) ? remaining * 1000 : 0),
+			{startKnown: Number.isFinite(remaining)}
+		)
+	)
+	const longest = $derived(Math.max(1, ...schedule.map((s) => s.duration ?? 0)))
+	const scheduleUnknown = $derived(schedule.some((s) => s.earliest || (!s.duration && !s.skip)))
+	const clock = $derived(new Intl.DateTimeFormat(getLocale(), {hour: '2-digit', minute: '2-digit'}))
+
+	// What played on air since going live, newest first (see on-air-session.ts). The same track
+	// can play twice, so rows are plays, keyed by their event.
+	const eventsQuery = useLiveQuery((q) =>
 		q
 			.from({ev: captureEventsCollection})
-			.where(({ev}) => eq(ev.event, 'player:track_play'))
+			.where(({ev}) => inArray(ev.event, ['player:track_play', 'player:track_end']))
 			.orderBy(({ev}) => ev.created_at, {direction: 'desc', stringSort: 'lexical'})
 			.limit(SESSION_SCAN)
 	)
-	const played = $derived.by(() => {
-		if (!session) return []
-		const since = Date.parse(session)
-		const events = (playsQuery.data ?? []).filter(
-			(ev) => !ev.properties?.broadcast && Date.parse(ev.created_at) >= since
-		)
-		const tracks = toHistoryPlays(events, loadedTrack).map((p) => p.track)
-		const onAir = display.displayTrack
-		return onAir && tracks[0]?.id !== onAir.id ? [onAir, ...tracks] : tracks
-	})
+	// A track saved as unplayable, the one the deck stopped on, never reached the air either
+	const played = $derived(
+		session
+			? toHistoryPlays(sessionPlays(eventsQuery.data ?? [], session), scheduledTrack).filter(
+					(play) => !play.track.playback_error
+				)
+			: []
+	)
 
 	// Re-posts of your tracks into other channels: "Add to my radio" credits the source as
 	// `via @slug`, which lands in the track's mentions. Same query as /[slug]/mentions, narrowed
@@ -266,8 +279,46 @@
 <div data-onair-lists>
 	<section data-onair-list>
 		<header><h2>{m.home_onair_up_next()}</h2></header>
-		{#if upNext.length}
-			<Tracklist tracks={upNext} {deckId} />
+		{#if schedule.length}
+			<ol data-schedule>
+				{#each schedule as slot, i (i)}
+					<li class:skip={slot.skip}>
+						<time datetime={new Date(slot.start).toISOString()}
+							>{slot.earliest ? '≥ ' : ''}{clock.format(slot.start)}</time
+						>
+						<button
+							type="button"
+							onclick={() => playTrack(deckId, slot.track.id, null, 'user_click_track')}
+							title={m.common_play()}
+							>{slot.track.title}{#if slot.track.slug !== channel.slug}
+								<small>@{slot.track.slug}</small>{/if}</button
+						>
+						<span
+							>{slot.skip
+								? m.home_onair_schedule_skip()
+								: slot.duration
+									? formatDuration(slot.duration)
+									: '?'}</span
+						>
+						{#if slot.duration}
+							<meter
+								min="0"
+								max={longest}
+								value={slot.duration}
+								aria-hidden="true"
+								style:--fill="{(slot.duration / longest) * 100}%"
+							></meter>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+			{#if scheduleUnknown || !deck?.is_playing || schedule.at(-1)?.last}
+				<p>
+					{#if schedule.at(-1)?.last}{m.home_onair_schedule_stops()}{/if}
+					{#if !deck?.is_playing}{m.home_onair_schedule_paused()}{/if}
+					{#if scheduleUnknown}{m.home_onair_schedule_unknown()}{/if}
+				</p>
+			{/if}
 		{:else}
 			<p>{m.home_onair_up_next_empty()}</p>
 		{/if}
@@ -279,7 +330,26 @@
 			<a href={resolve('/history')}>{m.home_see_all()}</a>
 		</header>
 		{#if played.length}
-			<Tracklist tracks={played.slice(0, SESSION_COUNT)} {deckId} />
+			<!-- Same rows as Up next: when it started (or that it's on now), the track, its length -->
+			<ol data-schedule data-session>
+				{#each played as play, i (play.id)}
+					<li>
+						{#if i === 0 && play.track.id === deck?.playlist_track}
+							<span data-now>{m.home_onair_now_playing()}</span>
+						{:else}
+							<time datetime={play.created_at}>{clock.format(new Date(play.created_at))}</time>
+						{/if}
+						<button
+							type="button"
+							onclick={() => playTrack(deckId, play.track.id, null, 'user_click_track')}
+							title={m.common_play()}
+							>{play.track.title}{#if play.track.slug !== channel.slug}
+								<small>@{play.track.slug}</small>{/if}</button
+						>
+						<span>{play.track.duration ? formatDuration(play.track.duration) : ''}</span>
+					</li>
+				{/each}
+			</ol>
 		{:else}
 			<p>{m.home_onair_session_empty()}</p>
 		{/if}
@@ -345,6 +415,90 @@
 			color: var(--gray-10);
 			white-space: nowrap;
 		}
+	}
+
+	/* Start, title and length on one line, a bar as long as the track below it */
+	[data-schedule] {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-variant-numeric: tabular-nums;
+
+		li {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			align-items: baseline;
+			gap: 0 var(--space-2);
+			padding: var(--space-1) var(--space-2);
+			border-radius: var(--border-radius);
+			background: var(--color-card);
+		}
+
+		li.skip {
+			color: var(--gray-9);
+			button {
+				text-decoration: line-through;
+			}
+		}
+
+		time,
+		span {
+			font-size: var(--font-3);
+			color: var(--gray-10);
+			white-space: nowrap;
+		}
+
+		button {
+			all: unset;
+			cursor: pointer;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+
+			small {
+				margin-inline-start: 0.4em;
+				color: var(--gray-10);
+			}
+
+			@media (hover: hover) and (pointer: fine) {
+				&:hover {
+					text-decoration: underline;
+				}
+			}
+		}
+
+		/* Drawn by hand: meter styling differs per browser */
+		meter {
+			grid-column: 1 / -1;
+			appearance: none;
+			width: 100%;
+			height: 3px;
+			margin-top: 2px;
+			border: 0;
+			border-radius: 2px;
+			background: linear-gradient(var(--accent-9), var(--accent-9)) no-repeat 0 0 / var(--fill) 100%;
+
+			&::-webkit-meter-bar,
+			&::-webkit-meter-optimum-value {
+				background: none;
+				border: 0;
+			}
+			&::-moz-meter-bar {
+				background: none;
+			}
+		}
+	}
+
+	[data-onair-list] > [data-schedule] + p {
+		margin-top: var(--space-1);
+		font-size: var(--font-3);
+	}
+
+	[data-session] [data-now] {
+		color: var(--accent-9);
 	}
 
 	/* Wide, what comes and what went sit side by side */
