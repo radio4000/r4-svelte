@@ -2,6 +2,7 @@
 
 ## December 2026
 
+- #Broadcast A listener who paused or skipped ahead rejoins the broadcast when their track ends, instead of sitting on a finished video; if the broadcast is over, the deck plays on through the channel
 - #Player Only the first deck starts on its own; every new deck after it opens paused, ready to play
 - #Player Auto-radio stays on the clock in a background tab, instead of falling a little further behind with every track until you looked
 - #Broadcast Listener counts leave out the broadcaster, count a multi-deck broadcast once, and keep listeners whose connection dropped and came back

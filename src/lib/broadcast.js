@@ -200,11 +200,12 @@ export async function joinBroadcast(deckId, channelId) {
  * Re-sync a single listening deck to the current broadcast state without
  * rebuilding the local listener deck layout.
  * @param {number} deckId
+ * @returns {Promise<boolean>} false when there is no live broadcast to follow.
  */
 export async function resyncBroadcastDeck(deckId) {
 	const deck = appState.decks[deckId]
 	const channelId = deck?.listening_to_channel_id
-	if (!channelId) return
+	if (!channelId) return false
 	// Sync is how a listener who took over follows the broadcast again.
 	deck.listening_detached = false
 
@@ -222,13 +223,13 @@ export async function resyncBroadcastDeck(deckId) {
 					.single()
 					.throwOnError()
 			)
-			decks = data?.decks
+			decks = data && isBroadcastFresh(data) ? data.decks : undefined
 		} catch (error) {
 			log.error(`resync failed ${label(channelId)}:`, /** @type {Error} */ (error).message)
-			return
+			return false
 		}
 	}
-	if (!Array.isArray(decks) || !decks.length) return
+	if (!Array.isArray(decks) || !decks.length) return false
 
 	const localManagedIds = managedListenerIds(channelId)
 	const localIndex = Math.max(0, localManagedIds.indexOf(deckId))
@@ -236,9 +237,10 @@ export async function resyncBroadcastDeck(deckId) {
 		(deck.playlist_track && decks.find((state) => state?.track_id === deck.playlist_track)) ??
 		decks[localIndex] ??
 		decks[0]
-	if (!matchedState) return
+	if (!matchedState) return false
 
 	await syncDeckToBroadcastState(deckId, channelId, matchedState)
+	return true
 }
 
 /**

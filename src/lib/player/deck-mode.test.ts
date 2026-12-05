@@ -16,8 +16,12 @@ describe('listener takeover', () => {
 
 	it('is behind when drifted or detached', () => {
 		expect(listeningBehind(deck({listening_to_channel_id: 'c'}))).toBe(false)
-		expect(listeningBehind(deck({listening_to_channel_id: 'c', listening_drifted: true}))).toBe(true)
-		expect(listeningBehind(deck({listening_to_channel_id: 'c', listening_detached: true}))).toBe(true)
+		expect(listeningBehind(deck({listening_to_channel_id: 'c', listening_drifted: true}))).toBe(
+			true
+		)
+		expect(listeningBehind(deck({listening_to_channel_id: 'c', listening_detached: true}))).toBe(
+			true
+		)
 		expect(listeningBehind(deck({listening_detached: true}))).toBe(false)
 	})
 })
