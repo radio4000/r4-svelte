@@ -43,6 +43,24 @@ export function leaveBroadcast(deckId) {
 	log.log(`left deck ${deckId}`)
 }
 
+/**
+ * Turn a listening deck into a normal deck, keeping its track and queue. Stops listening
+ * to the channel once no other deck follows it.
+ * @param {number} deckId
+ */
+export function releaseListeningDeck(deckId) {
+	const deck = appState.decks[deckId]
+	const channelId = deck?.listening_to_channel_id
+	if (!deck || !channelId) return
+	stopBroadcastSync(deckId)
+	deck.listening_to_channel_id = undefined
+	deck.listening_detached = undefined
+	deck.listening_drifted = undefined
+	if (Object.values(appState.decks).some((d) => d.listening_to_channel_id === channelId)) return
+	stopBroadcastStateListener(channelId)
+	stopBroadcastTableListener(channelId)
+}
+
 /** @param {number} deckId */
 export function stopBroadcastSync(deckId) {
 	seekJobSeqByDeck.delete(deckId)

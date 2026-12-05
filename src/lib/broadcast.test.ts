@@ -5,6 +5,7 @@ let nextDeckId = 1
 const appState = {decks, active_deck_id: 1}
 const loaded = new Map<string, {id: string}>()
 const slowLoads = new Map<string, (track: {id: string}) => void>()
+const liveBroadcasts = new Map<string, unknown>()
 const stateHandlers: ((msg: unknown) => void)[] = []
 
 const playTrack = vi.fn(async (deckId: number, id: string) => {
@@ -40,7 +41,7 @@ vi.mock('#lib/collections/tracks.js', () => ({
 	tracksCollection: {get: (id: string) => loaded.get(id), utils: {writeUpsert: vi.fn()}}
 }))
 vi.mock('#lib/collections/broadcasts.js', () => ({
-	broadcastsCollection: {state: new Map(), utils: {writeDelete: vi.fn()}},
+	broadcastsCollection: {state: liveBroadcasts, utils: {writeDelete: vi.fn()}},
 	isBroadcastFresh: () => true
 }))
 vi.mock('#lib/collections/channels.js', () => ({
@@ -71,7 +72,7 @@ vi.mock('@radio4000/sdk', () => {
 	return {sdk: {supabase: {from: () => query, channel}}}
 })
 
-const {joinBroadcast} = await import('./broadcast.js')
+const {joinBroadcast, resyncBroadcastDeck} = await import('./broadcast.js')
 
 const A = 'aaaaaaaa-0000-0000-0000-000000000000'
 const B = 'bbbbbbbb-0000-0000-0000-000000000000'
@@ -117,4 +118,16 @@ it('drops state from any session but the one joined, e.g. an old sender back onl
 
 	const deckId = Number(Object.keys(decks).at(-1))
 	expect(decks[deckId].playlist_track).toBe(A)
+})
+
+it('Sync puts a detached listener back on the live track, and says so when nothing is live', async () => {
+	loaded.set(A, {id: A})
+	decks[90] = {id: 90, listening_to_channel_id: 'live', listening_detached: true, playlist_track: B}
+	// Nothing live: the fetched row has no decks.
+	expect(await resyncBroadcastDeck(90)).toBe(false)
+
+	const live = {decks: [{index: 0, track_id: A, is_playing: true}]}
+	liveBroadcasts.set('live', live)
+	expect(await resyncBroadcastDeck(90)).toBe(true)
+	expect(decks[90]).toMatchObject({listening_detached: false, playlist_track: A, is_playing: true})
 })

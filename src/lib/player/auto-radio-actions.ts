@@ -1,5 +1,6 @@
 import {appState} from '#lib/app-state.svelte.js'
-import {leaveBroadcast} from '#lib/broadcast.js'
+import {leaveBroadcast, resyncBroadcastDeck} from '#lib/broadcast.js'
+import {releaseListeningDeck} from '#lib/broadcast-teardown.js'
 import {capture} from '#lib/analytics.js'
 import {logger} from '#lib/logger.js'
 import {loadChannelTracks, loadTrack} from '#lib/player/channel-tracks.js'
@@ -207,11 +208,18 @@ export async function advanceAutoRadio(deckId: number): Promise<boolean> {
 	return true
 }
 
-/** A deck's track ended. Listeners wait for the broadcaster, auto-radio follows the clock,
- *  any other deck moves on in its queue. */
+/** A deck's track ended. Listeners wait for the broadcaster; a detached listener rejoins it,
+ *  or becomes a normal deck when the broadcast is over. Auto-radio follows the clock, any
+ *  other deck moves on in its queue. */
 export async function trackEnded(deckId: number, next: (deckId: number) => void) {
 	const deck = getDeck(deckId)
-	if (!deck || deck.listening_to_channel_id) return
+	if (!deck) return
+	if (deck.listening_to_channel_id) {
+		if (!deck.listening_detached) return
+		if (await resyncBroadcastDeck(deckId).catch(() => false)) return
+		log.log('broadcast_over_at_track_end', {deckId})
+		releaseListeningDeck(deckId)
+	}
 	if (deck.auto_radio) {
 		const moved = await advanceAutoRadio(deckId).catch((error) => {
 			log.warn('advance_auto_radio_failed', (error as Error).message)

@@ -42,7 +42,13 @@ vi.mock('#lib/player/playback.js', () => ({
 	setPlaylist: vi.fn(),
 	togglePlayPause: vi.fn()
 }))
-vi.mock('#lib/broadcast.js', () => ({leaveBroadcast: vi.fn()}))
+const resyncBroadcastDeck = vi.fn(async (_deckId: number) => true)
+const releaseListeningDeck = vi.fn((deckId: number) => {
+	decks[deckId].listening_to_channel_id = undefined
+	decks[deckId].listening_detached = undefined
+})
+vi.mock('#lib/broadcast.js', () => ({leaveBroadcast: vi.fn(), resyncBroadcastDeck}))
+vi.mock('#lib/broadcast-teardown.js', () => ({releaseListeningDeck}))
 vi.mock('#lib/analytics.js', () => ({capture: vi.fn()}))
 vi.mock('#lib/player/channel-tracks.js', () => ({loadChannelTracks: vi.fn()}))
 vi.mock('#lib/player/open-deck.js', () => ({openDeck: vi.fn()}))
@@ -73,6 +79,8 @@ beforeEach(() => {
 	vi.useFakeTimers({now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance']})
 	playTrack.mockClear()
 	seekTo.mockClear()
+	resyncBroadcastDeck.mockClear()
+	releaseListeningDeck.mockClear()
 	seeks.length = 0
 	tracks.clear()
 	for (let i = 0; i < 6; i++) {
@@ -233,5 +241,25 @@ describe('trackEnded', () => {
 		await trackEnded(1, next)
 		expect(next).not.toHaveBeenCalled()
 		expect(playTrack).not.toHaveBeenCalled()
+		expect(resyncBroadcastDeck).not.toHaveBeenCalled()
+	})
+
+	it('rejoins the broadcast when a detached listener track ends', async () => {
+		const next = vi.fn()
+		decks[1] = {id: 1, listening_to_channel_id: 'chan', listening_detached: true}
+		await trackEnded(1, next)
+		expect(resyncBroadcastDeck).toHaveBeenCalledWith(1)
+		expect(releaseListeningDeck).not.toHaveBeenCalled()
+		expect(next).not.toHaveBeenCalled()
+	})
+
+	it('moves on as a normal deck when the broadcast is over', async () => {
+		const next = vi.fn()
+		decks[1] = {id: 1, listening_to_channel_id: 'chan', listening_detached: true}
+		resyncBroadcastDeck.mockResolvedValueOnce(false)
+		await trackEnded(1, next)
+		expect(releaseListeningDeck).toHaveBeenCalledWith(1)
+		expect(decks[1].listening_to_channel_id).toBeUndefined()
+		expect(next).toHaveBeenCalledWith(1)
 	})
 })
