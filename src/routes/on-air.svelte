@@ -7,10 +7,10 @@
 
 <script>
 	/**
-	 * The homepage while you broadcast from this tab: a dashboard for running your station.
-	 * What is on air and how long it has left, how long you have been live, who is listening,
-	 * the link to share, what comes next in the broadcast deck's queue and what played since
-	 * you went live. Stop, and Auto when the deck can run on auto radio.
+	 * What the homepage adds below your channel card while you broadcast from this tab: what is
+	 * on air and how long it has left, how long you have been live, who is listening, the link
+	 * to share, re-posts of your tracks, what comes next in the broadcast deck's queue and what
+	 * played since you went live. Auto when the deck can run on auto radio; Stop is on the card.
 	 */
 	import {resolve} from '$app/paths'
 	import {eq} from '@tanstack/db'
@@ -30,8 +30,6 @@
 	import {channelUrl, copyToClipboard} from '#lib/share.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
-	import BroadcastToggle from '#lib/components/broadcast-toggle.svelte'
-	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import TrackCard from '#lib/components/track-card.svelte'
 	import Tracklist from '#lib/components/tracklist.svelte'
@@ -186,30 +184,19 @@
 
 <section data-onair aria-label={m.home_onair_title()}>
 	<header>
-		<a href={resolve('/[slug]', {slug: channel.slug})}>
-			<ChannelAvatar id={channel.image} alt={channel.name} />
-		</a>
-		<hgroup>
-			<p><Icon icon="signal" size={14} /> {m.home_onair_title()}</p>
-			<h2><a href={resolve('/[slug]', {slug: channel.slug})}>{channel.name}</a></h2>
-		</hgroup>
-		<menu>
-			{#if deck?.auto_radio}
-				<li>
-					<AutoRadioButton
-						class="btn"
-						live
-						drifted={!!deck.auto_radio_drifted}
-						showLabel
-						onclick={() =>
-							deck?.auto_radio_drifted ? resyncAutoRadio(deckId) : leaveAutoRadio(deckId)}
-					/>
-				</li>
-			{:else if display.autoRadioAvailable}
-				<li><AutoRadioButton class="btn" showLabel onclick={() => rejoinAutoRadio(deckId)} /></li>
-			{/if}
-			<li><BroadcastToggle {channel} card /></li>
-		</menu>
+		<h2><Icon icon="signal" size={16} /> {m.home_onair_title()}</h2>
+		{#if deck?.auto_radio}
+			<AutoRadioButton
+				class="btn"
+				live
+				drifted={!!deck.auto_radio_drifted}
+				showLabel
+				onclick={() =>
+					deck?.auto_radio_drifted ? resyncAutoRadio(deckId) : leaveAutoRadio(deckId)}
+			/>
+		{:else if display.autoRadioAvailable}
+			<AutoRadioButton class="btn" showLabel onclick={() => rejoinAutoRadio(deckId)} />
+		{/if}
 	</header>
 
 	{#if display.displayTrack}
@@ -299,13 +286,8 @@
 	</section>
 </div>
 
-<p data-onair-feed>
-	<a href={resolve('/explore/tracks/network')}>{m.home_onair_see_feed()}</a>
-</p>
-
 <style>
-	section,
-	[data-onair-feed] {
+	section {
 		margin-inline: var(--space-2);
 		min-width: 0;
 	}
@@ -393,55 +375,19 @@
 		background: var(--color-card);
 
 		> header {
-			display: grid;
-			grid-template-columns: 3.5rem minmax(0, 1fr);
-			grid-template-areas: 'avatar title' 'actions actions';
+			display: flex;
 			align-items: center;
-			gap: var(--space-2) var(--space-3);
-
-			> a {
-				grid-area: avatar;
-			}
-		}
-
-		hgroup {
-			grid-area: title;
-			min-width: 0;
-			margin: 0;
-
-			p {
-				display: inline-flex;
-				align-items: center;
-				gap: 0.25em;
-				margin: 0;
-				font-size: var(--font-3);
-				color: var(--accent-9);
-			}
+			justify-content: space-between;
+			gap: var(--space-2);
+			min-height: 2.25rem;
 
 			h2 {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.35em;
 				margin: 0;
-				overflow-wrap: anywhere;
-				a {
-					text-decoration: none;
-				}
-			}
-		}
-
-		menu {
-			grid-area: actions;
-			display: flex;
-			gap: var(--space-1);
-			margin: 0;
-			padding: 0;
-
-			> li {
-				display: flex;
-				flex: 1 1 auto;
-			}
-
-			:global(.btn) {
-				flex: 1;
-				justify-content: center;
+				font-size: var(--font-5);
+				color: var(--accent-9);
 			}
 		}
 
@@ -509,26 +455,10 @@
 				min-width: 0;
 			}
 		}
-
-		@container home (width >= 50rem) {
-			> header {
-				grid-template-columns: 3.5rem minmax(0, 1fr) auto;
-				grid-template-areas: 'avatar title actions';
-			}
-		}
 	}
 
-	[data-onair-list] > p,
-	[data-onair-feed] {
+	[data-onair-list] > p {
 		margin-block: 0;
 		color: var(--gray-10);
-	}
-
-	[data-onair-feed] {
-		font-size: var(--font-3);
-
-		a {
-			color: inherit;
-		}
 	}
 </style>

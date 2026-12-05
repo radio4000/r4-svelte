@@ -152,7 +152,7 @@
 	const liveIds = $derived(new Set(liveBroadcasts.map((b) => b.channel_id)))
 	// Your channel's status on its card: live from this tab, or from another tab or device
 	const ownLiveHere = $derived(isBroadcasting(appState.decks, userChannel?.id))
-	// Live from this tab, the homepage turns into the station's dashboard (OnAir)
+	// Live from this tab, the on-air parts (OnAir) join the homepage under your card
 	const onAirDeckId = $derived(
 		userChannel && ownLiveHere
 			? Object.values(appState.decks).find((d) => d.broadcasting_channel_id === userChannel.id)?.id
@@ -318,11 +318,7 @@
 		</nav>
 	{/if}
 
-	{#if userChannel && onAirDeckId != null}
-		{#key onAirDeckId}
-			<OnAir channel={userChannel} deckId={onAirDeckId} />
-		{/key}
-	{:else if !channelKnown}
+	{#if !channelKnown}
 		<section data-own class="skeleton" aria-hidden="true">
 			<span></span>
 			<div class="skeleton-text"></div>
@@ -420,9 +416,17 @@
 		</section>
 	{/if}
 
-	{#if onboardingTop && onAirDeckId == null}{@render onboarding()}{/if}
+	<!-- On air from this tab: what you play, who listens and what's next, under your card -->
+	{#if userChannel && onAirDeckId != null}
+		{#key onAirDeckId}
+			<OnAir channel={userChannel} deckId={onAirDeckId} />
+		{/key}
+	{/if}
 
-	<!-- Live is what is most special here, so it comes first, and only when someone is live -->
+	{#if onboardingTop}{@render onboarding()}{/if}
+
+	<!-- Live is what is most special here, so it comes first, and only when someone is live.
+	     Not while you broadcast: Listen replaces your decks, which ends your broadcast. -->
 	{#if channelKnown && liveBroadcasts.length && onAirDeckId == null}
 		<section data-live>
 			<header>
@@ -438,7 +442,7 @@
 	{/if}
 
 	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest -->
-	{#if channelKnown && onAirDeckId == null}
+	{#if channelKnown}
 		<section>
 			<header>
 				<h2>{latestTitle}</h2>
