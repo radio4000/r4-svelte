@@ -5,7 +5,7 @@
 
 	const log = logger.ns('auth').seal()
 
-	let {onEmailClick, redirect = '/settings'} = $props()
+	let {onEmailClick, redirect = '/'} = $props()
 
 	let error = $state(/** @type {string | null} */ (null))
 	let loading = $state(false)

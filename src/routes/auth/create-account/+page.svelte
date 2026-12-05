@@ -8,11 +8,11 @@
 	import IconR4 from '#lib/components/icon-r4.svelte'
 	import Seo from '#lib/components/seo.svelte'
 
-	const redirect = $derived(page.url.searchParams.get('redirect') || '/settings')
+	const redirect = $derived(page.url.searchParams.get('redirect') || '/')
 
 	function handleSuccess() {
-		// Kit 3's goto rejects URLs outside the app; land on settings instead of staying put.
-		goto(redirect).catch(() => goto(resolve('settings')))
+		// Kit 3's goto rejects URLs outside the app; land on the homepage instead of staying put.
+		goto(redirect).catch(() => goto(resolve('/')))
 	}
 	let step = $state('providers')
 	const isCheckEmail = $derived(step === 'linkSent' || step === 'confirmEmail')
