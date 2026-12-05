@@ -8,7 +8,7 @@
 
 	const log = logger.ns('auth').seal()
 
-	let {onSuccess = () => {}, redirect = '/settings', step = $bindable('providers')} = $props()
+	let {onSuccess = () => {}, redirect = '/', step = $bindable('providers')} = $props()
 	const id = $props.id()
 	let email = $state('')
 	let password = $state('')
