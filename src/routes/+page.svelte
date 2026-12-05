@@ -326,7 +326,12 @@
 						</button>
 					</li>
 				{/if}
-				<li><AddTrackDialog label={m.track_add_title()} /></li>
+				<li>
+					<AddTrackDialog
+						class={userChannel.track_count ? '' : 'primary'}
+						label={m.track_add_title()}
+					/>
+				</li>
 				<li><BroadcastToggle channel={userChannel} card /></li>
 			</menu>
 			{#if !ownTags.length && userChannel.track_count && !ownTracksQuery.isReady && !ownTracksQuery.isLoadingError}

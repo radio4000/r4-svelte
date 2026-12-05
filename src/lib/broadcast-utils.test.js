@@ -2,7 +2,8 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import {
 	calculateSeekTime,
 	pickBroadcastFields,
-	composeBroadcastDeckState
+	composeBroadcastDeckState,
+	canStartBroadcast
 } from '#lib/broadcast-utils.js'
 
 /** @typedef {import('#lib/types.js').Track} Track */
@@ -196,5 +197,18 @@ describe('composeBroadcastDeckState', () => {
 			speed: 1.5,
 			...ephemeralPayload
 		})
+	})
+})
+
+describe('canStartBroadcast', () => {
+	test('false with 0 tracks', () => {
+		expect(canStartBroadcast({track_count: 0})).toBe(false)
+	})
+	test('true with tracks', () => {
+		expect(canStartBroadcast({track_count: 3})).toBe(true)
+	})
+	test('true when count unknown', () => {
+		expect(canStartBroadcast({})).toBe(true)
+		expect(canStartBroadcast(null)).toBe(true)
 	})
 })
