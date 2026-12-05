@@ -24,14 +24,13 @@
 	import {broadcastsCollection} from '#lib/collections/broadcasts.js'
 	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 	import {getTrackWithMeta, tracksCollection, watchTracks} from '#lib/collections/tracks.js'
-	import {daysAgoIso, formatDuration} from '#lib/dates.js'
+	import {daysAgoIso} from '#lib/dates.js'
 	import {getLocale} from '#lib/paraglide/runtime.js'
 	import {sortedDeckIds} from '#lib/deck.js'
 	import {getActiveQueue} from '#lib/player/queue.js'
 	import {channelPresence, watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import {channelUrl, copyToClipboard} from '#lib/share.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
-	import {isDbId} from '#lib/utils.js'
 	import Icon from '#lib/components/icon.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 	import {toHistoryPlays} from './history/history-plays.js'
@@ -39,10 +38,13 @@
 	import {sessionPlays} from './on-air-session.js'
 	import {buildLane} from './on-air-timeline.js'
 	import Timeline from './on-air-timeline.svelte'
+	import PlayRows from './play-rows.svelte'
 
 	/** Recent play and end events looked through for this session's: about 500 plays */
 	const SESSION_SCAN = 1000
 	const MENTIONS_COUNT = 5
+	/** This session shows the last this many; Show all has the rest */
+	const SESSION_ROWS = 20
 	const MENTIONS_DAYS = 7
 
 	/** @type {{channel: import('#lib/types.js').Channel}} */
@@ -258,17 +260,6 @@
 	}
 </script>
 
-<!-- A row's title opens the track: on air, a click never changes what everyone hears -->
-{#snippet trackLink(/** @type {import('#lib/types.js').Track} */ track)}
-	{#if isDbId(track.id) && track.slug}
-		<a href={resolve('/[slug]/tracks/[tid]/(tabs)', {slug: track.slug, tid: track.id})}
-			>{track.title}{#if track.slug !== channel.slug}<small>@{track.slug}</small>{/if}</a
-		>
-	{:else}
-		<span data-title>{track.title}</span>
-	{/if}
-{/snippet}
-
 <!-- What only the dashboard knows; what each deck plays is on the decks -->
 <section data-onair aria-label={m.home_onair_title()}>
 	<h2><Icon icon="signal" size={16} /> {m.home_onair_title()}</h2>
@@ -323,7 +314,6 @@
 <section data-onair-list>
 	<header>
 		<h2>{m.home_onair_timeline()}</h2>
-		<a href={resolve('/history')}>{m.home_see_all()}</a>
 	</header>
 	<Timeline {lanes} {now} since={session ? Date.parse(session) : now} {clock} />
 	{#each schedules as { deck, slots, unknown } (deck.id)}
@@ -336,33 +326,31 @@
 			</p>
 		{/if}
 	{/each}
+</section>
+
+<!-- Every play on air as text, newest first: titles too long for their block read here -->
+<section data-onair-list>
+	<header>
+		<h2>{m.home_onair_session()}</h2>
+		<a href={resolve('/history')}>{m.home_show_all()}</a>
+	</header>
 	{#if played.length}
-		<!-- Every play as text, for titles too long for their block -->
-		<details>
-			<summary>{m.home_onair_session()} · {played.length}</summary>
-			<ol data-schedule data-session>
-				{#each played as play (play.id)}
-					<li>
-						{#if playingNow.includes(play.id)}
-							<span data-now
-								>{decks.find((d) => d.playlist_track === play.track.id)?.is_playing
-									? m.home_onair_now_playing()
-									: m.home_onair_paused()}</span
-							>
-						{:else}
-							<time datetime={play.created_at}>{clock.format(new Date(play.created_at))}</time>
-						{/if}
-						{@render trackLink(play.track)}
-						<span
-							>{#if multi && playDeck.get(play.id) != null}<small data-deck
-									>{deckLabel(playDeck.get(play.id))}</small
-								>{/if}
-							{play.track.duration ? formatDuration(play.track.duration) : ''}</span
-						>
-					</li>
-				{/each}
-			</ol>
-		</details>
+		<PlayRows
+			plays={played.slice(0, SESSION_ROWS)}
+			ownSlug={channel.slug}
+			status={(play) =>
+				playingNow.includes(play.id)
+					? decks.find((d) => d.playlist_track === play.track.id)?.is_playing
+						? m.home_onair_now_playing()
+						: m.home_onair_paused()
+					: undefined}
+			tag={(play) => {
+				const id = playDeck.get(play.id)
+				return multi && id != null ? deckLabel(id) : undefined
+			}}
+		/>
+	{:else}
+		<p>{m.home_onair_session_empty()}</p>
 	{/if}
 </section>
 
@@ -425,72 +413,6 @@
 			color: var(--gray-10);
 			white-space: nowrap;
 		}
-	}
-
-	/* Start, title and length on one line, a bar as long as the track below it */
-	[data-schedule] {
-		display: grid;
-		gap: 2px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		font-variant-numeric: tabular-nums;
-
-		li {
-			display: grid;
-			grid-template-columns: auto minmax(0, 1fr) auto;
-			align-items: baseline;
-			gap: 0 var(--space-2);
-			padding: var(--space-1) var(--space-2);
-			border-radius: var(--border-radius);
-			background: var(--color-card);
-		}
-
-		time,
-		span:not([data-title]) {
-			font-size: var(--font-3);
-			color: var(--gray-10);
-			white-space: nowrap;
-		}
-
-		a,
-		[data-title] {
-			min-width: 0;
-			color: inherit;
-			text-decoration: none;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-
-			small {
-				margin-inline-start: 0.4em;
-				color: var(--gray-10);
-			}
-
-			@media (hover: hover) and (pointer: fine) {
-				&:hover {
-					text-decoration: underline;
-				}
-			}
-		}
-	}
-
-	details {
-		margin-top: var(--space-2);
-
-		summary {
-			font-size: var(--font-3);
-			color: var(--gray-10);
-			cursor: pointer;
-		}
-
-		> ol {
-			margin-top: var(--space-1);
-		}
-	}
-
-	[data-session] [data-now] {
-		color: var(--accent-9);
 	}
 
 	/* Rows line up with the section headings */
@@ -564,11 +486,6 @@
 	[data-onair-list] p {
 		margin-top: var(--space-1);
 		font-size: var(--font-3);
-	}
-
-	[data-session] [data-deck] {
-		margin-inline-end: var(--space-1);
-		font-size: var(--font-2);
 	}
 
 	[data-onair-list] > p {

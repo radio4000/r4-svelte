@@ -54,6 +54,9 @@
 	import Seo from '#lib/components/seo.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 	import OnAir from './on-air.svelte'
+	import PlayRows from './play-rows.svelte'
+	import {toHistoryPlays} from './history/history-plays.js'
+	import {captureEventsCollection} from '#lib/collections/capture-events.js'
 
 	const FEATURED_COUNT = 12
 	const FEATURED_COUNT_LOGGEDOUT = 20
@@ -61,6 +64,7 @@
 	const LATEST_COUNT = 7
 	// Play in the header plays this many of the latest; the rows show the first LATEST_COUNT
 	const LATEST_PLAY_COUNT = 50
+	const RECENT_COUNT = 20
 	const TAG_COUNT = 13
 
 	const isSignedIn = $derived(!!appState.user)
@@ -163,6 +167,19 @@
 	)
 	const ownListeners = $derived(
 		userChannel ? (channelPresence[userChannel.slug]?.broadcast ?? 0) : 0
+	)
+	// Recently played: your last plays here, any channel, from local play history (as /history)
+	const recentQuery = useLiveQuery((q) =>
+		isSignedIn
+			? q
+					.from({ev: captureEventsCollection})
+					.where(({ev}) => eq(ev.event, 'player:track_play'))
+					.orderBy(({ev}) => ev.created_at, {direction: 'desc', stringSort: 'lexical'})
+					.limit(RECENT_COUNT)
+			: null
+	)
+	const recentPlays = $derived(
+		toHistoryPlays(recentQuery.data ?? [], (id) => tracksCollection.get(id))
 	)
 	const followedChannels = $derived(follows.followedChannels.filter((c) => !liveIds.has(c.id)))
 
@@ -475,6 +492,16 @@
 					: resolve('explore/tracks/recent')}>{m.home_latest_more()}</a
 			>
 		</section>
+
+		{#if recentPlays.length}
+			<section>
+				<header>
+					<h2>{m.home_recently_played()}</h2>
+					<a href={resolve('/history')}>{m.home_show_all()}</a>
+				</header>
+				<PlayRows plays={recentPlays} ownSlug={userChannel?.slug} />
+			</section>
+		{/if}
 
 		{#if userChannel && followedChannels.length}
 			<section>
