@@ -153,11 +153,11 @@
 				<SpeedControl {deckId} {provider} />
 			{/if}
 			<menu class="deck-transport">
-				<!-- Same buttons in the same order in every mode. Auto radio has no prev/next;
-				     a listener has them, and using any transport control detaches the deck from
-				     the broadcast until Sync. Speed, shuffle and (for listeners) volume follow
+				<!-- Same buttons in the same order in every mode. Auto radio and listeners have no
+				     prev/next (a listener is on the current track or in sync); play/pause or seeking
+				     detaches the deck from the broadcast until Sync. Speed, shuffle and (for listeners) volume follow
 				     the clock or the broadcaster, so they don't show. -->
-				{#if !deck?.auto_radio}
+				{#if !deck?.auto_radio && !listening}
 					<button
 						onclick={() => previous(deckId, 'user_prev')}
 						aria-label={m.player_compact_prev()}
@@ -181,7 +181,7 @@
 				>
 					<Icon icon={deck?.is_playing ? 'pause' : 'play-fill'} />
 				</button>
-				{#if !deck?.auto_radio}
+				{#if !deck?.auto_radio && !listening}
 					<button
 						onclick={() => next(deckId, 'user_next')}
 						aria-label={m.player_compact_next()}

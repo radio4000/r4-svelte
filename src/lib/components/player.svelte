@@ -671,9 +671,9 @@
 		<!-- Same buttons in the same order in every mode; see deck-compact-bar for which
 		     show when. -->
 		<menu class="controls">
-			{#if !deck?.auto_radio}{@render btnPrev()}{/if}
+			{#if !deck?.auto_radio && !isListeningToBroadcast}{@render btnPrev()}{/if}
 			{@render btnPlay()}
-			{#if !deck?.auto_radio}{@render btnNext()}{/if}
+			{#if !deck?.auto_radio && !isListeningToBroadcast}{@render btnNext()}{/if}
 			{#if !isListeningToBroadcast}<VolumeControl {deckId} />{/if}
 			{#if !followsClock(deck)}
 				<SpeedControl {deckId} {provider} />
