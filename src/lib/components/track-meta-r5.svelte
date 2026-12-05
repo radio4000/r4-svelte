@@ -5,7 +5,7 @@
 	import Tag from '#lib/components/tag.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import TrackMetaShell from '#lib/components/track-meta-shell.svelte'
-	import {playTrack} from '#lib/api.js'
+	import {playTrack, togglePlayPause} from '#lib/api.js'
 	import {parseUrl} from 'media-now/parse-url'
 	import {parseTitle} from 'media-now/parse-title'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -28,18 +28,26 @@
 			data?.discogs_data
 		)
 	)
+
+	// Same derivation as track-card: a deck playing this track wins, then any deck with it loaded.
+	const loadedDecks = $derived(
+		Object.entries(appState.decks).filter(([, d]) => d.playlist_track === data?.id)
+	)
+	const playingDeck = $derived(loadedDecks.find(([, d]) => d.is_playing))
+	const loadedDeckId = $derived((playingDeck ?? loadedDecks[0])?.[0])
+	const isTrackPlaying = $derived(Boolean(playingDeck))
+	const playLabel = $derived(isTrackPlaying ? m.common_pause() : m.common_play())
+	function onPlayClick() {
+		if (loadedDeckId != null) togglePlayPause(Number(loadedDeckId))
+		else playTrack(appState.active_deck_id, data.id, null, 'user_click_track')
+	}
 </script>
 
 <TrackMetaShell {data} emptyMessage={m.track_meta_no_data()}>
 	{#snippet toolbarExtra()}
-		<button
-			type="button"
-			onclick={() => playTrack(appState.active_deck_id, data.id, null, 'user_click_track')}
-			title={m.common_play()}
-			aria-label={m.common_play()}
-		>
-			<Icon icon="play-fill" />
-			{m.common_play()}
+		<button type="button" onclick={onPlayClick} title={playLabel} aria-label={playLabel}>
+			<Icon icon={isTrackPlaying ? 'pause' : 'play-fill'} />
+			{playLabel}
 		</button>
 		<button
 			type="button"
