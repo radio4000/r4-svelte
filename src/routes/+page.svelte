@@ -119,7 +119,7 @@
 	const followedIds = $derived(new Set(follows.followedIds))
 	const liveBroadcasts = $derived(
 		(broadcastsQuery.data ?? [])
-			.filter((b) => b.channels)
+			.filter((b) => b.channels && b.channel_id !== userChannel?.id)
 			.toSorted(
 				(a, b) =>
 					Number(followedIds.has(b.channel_id)) - Number(followedIds.has(a.channel_id)) ||

@@ -1,7 +1,7 @@
 <script>
 	/**
 	 * The deck's mode, in the same spot and style at every deck size: Auto (∞) and Live (signal).
-	 * Filled means in the mode and in sync: a click leaves auto or stops a broadcast. For a listener,
+	 * Filled means in the mode and in sync: a click leaves auto. The deck you broadcast has no Live button. For a listener,
 	 * filled reads Live (Leave is in the deck menu); it goes outlined when drifted or after the
 	 * listener played, paused, skipped or seeked, and a click syncs. Outlined Auto joins.
 	 * The listener count sits inside the button's corner, so the deck card's clipping can't cut it.
@@ -10,7 +10,7 @@
 	import {listeningBehind} from '#lib/player/deck-mode.js'
 	import {rejoinAutoRadio} from '#lib/api.js'
 	import {resyncAutoRadio, leaveAutoRadio} from '#lib/player/auto-radio-actions.js'
-	import {resyncBroadcastDeck, stopBroadcast} from '#lib/broadcast.js'
+	import {resyncBroadcastDeck} from '#lib/broadcast.js'
 	import * as m from '#lib/paraglide/messages.js'
 	import Icon from '#lib/components/icon.svelte'
 	import AutoRadioButton from '#lib/components/auto-radio-button.svelte'
@@ -26,16 +26,11 @@
 	let live = $derived(Boolean(listeningTo || broadcastingFrom))
 	let liveDrifted = $derived(listeningBehind(deck))
 	let liveTitle = $derived(
-		broadcastingFrom
-			? m.broadcast_stop_button()
-			: liveDrifted
-				? m.decks_compact_sync_action()
-				: m.decks_compact_sync_live()
+		liveDrifted ? m.decks_compact_sync_action() : m.decks_compact_sync_live()
 	)
 
 	function onLive() {
-		if (broadcastingFrom) stopBroadcast(broadcastingFrom)
-		else resyncBroadcastDeck(deckId)
+		resyncBroadcastDeck(deckId)
 	}
 </script>
 
@@ -51,7 +46,7 @@
 {:else if autoRadioAvailable && !listeningTo}
 	<AutoRadioButton {size} onclick={() => rejoinAutoRadio(deckId)} />
 {/if}
-{#if live}
+{#if listeningTo && !broadcastingFrom}
 	<button
 		type="button"
 		class={['live-mode-btn', 'mode-on', {active: !liveDrifted}]}
