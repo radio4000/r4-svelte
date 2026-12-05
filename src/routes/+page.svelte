@@ -53,6 +53,7 @@
 	import SearchInput from '#lib/components/search-input.svelte'
 	import Seo from '#lib/components/seo.svelte'
 	import * as m from '#lib/paraglide/messages.js'
+	import OnAir from './on-air.svelte'
 
 	const FEATURED_COUNT = 12
 	const FEATURED_COUNT_LOGGEDOUT = 20
@@ -151,6 +152,12 @@
 	const liveIds = $derived(new Set(liveBroadcasts.map((b) => b.channel_id)))
 	// Your channel's status on its card: live from this tab, or from another tab or device
 	const ownLiveHere = $derived(isBroadcasting(appState.decks, userChannel?.id))
+	// Live from this tab, the homepage turns into the station's dashboard (OnAir)
+	const onAirDeckId = $derived(
+		userChannel && ownLiveHere
+			? Object.values(appState.decks).find((d) => d.broadcasting_channel_id === userChannel.id)?.id
+			: undefined
+	)
 	const ownLiveElsewhere = $derived(
 		!ownLiveHere && (broadcastsQuery.data ?? []).some((b) => b.channel_id === userChannel?.id)
 	)
@@ -311,7 +318,11 @@
 		</nav>
 	{/if}
 
-	{#if !channelKnown}
+	{#if userChannel && onAirDeckId != null}
+		{#key onAirDeckId}
+			<OnAir channel={userChannel} deckId={onAirDeckId} />
+		{/key}
+	{:else if !channelKnown}
 		<section data-own class="skeleton" aria-hidden="true">
 			<span></span>
 			<div class="skeleton-text"></div>
@@ -409,10 +420,10 @@
 		</section>
 	{/if}
 
-	{#if onboardingTop}{@render onboarding()}{/if}
+	{#if onboardingTop && onAirDeckId == null}{@render onboarding()}{/if}
 
 	<!-- Live is what is most special here, so it comes first, and only when someone is live -->
-	{#if channelKnown && liveBroadcasts.length}
+	{#if channelKnown && liveBroadcasts.length && onAirDeckId == null}
 		<section data-live>
 			<header>
 				<h2>{m.home_broadcasting()}</h2>
@@ -427,7 +438,7 @@
 	{/if}
 
 	<!-- Signed in without a cached channel, only its skeleton shows: the checklist may land above the rest -->
-	{#if channelKnown}
+	{#if channelKnown && onAirDeckId == null}
 		<section>
 			<header>
 				<h2>{latestTitle}</h2>
