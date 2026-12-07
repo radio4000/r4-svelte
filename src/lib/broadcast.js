@@ -8,6 +8,7 @@ import {
 	applyRemoteState
 } from '#lib/player/playback.js'
 import {appState, addDeck, removeDeck} from '#lib/app-state.svelte.js'
+import {openDeck} from '#lib/player/open-deck.js'
 import {setUserInitiatedPlay, clearUserInitiatedPlay} from '#lib/player/user-initiated-play.js'
 import {
 	leaveBroadcast,
@@ -389,9 +390,11 @@ export async function startChannelBroadcast(channel, {deckId = appState.active_d
 
 	// Nothing playing → auto-play this channel (from tid if given) and broadcast that.
 	if (!trackId) {
-		await playChannel(deckId, {id: channel.id, slug: channel.slug}, tid)
-		sourceDeckId = deckId
-		trackId = appState.decks[deckId]?.playlist_track
+		// A fresh load has no decks. Open one here, or playChannel opens it under another id
+		// and the track is looked for on a deck that doesn't exist.
+		sourceDeckId = (appState.decks[deckId] ?? openDeck()).id
+		await playChannel(sourceDeckId, {id: channel.id, slug: channel.slug}, tid)
+		trackId = appState.decks[sourceDeckId]?.playlist_track
 		const player = getMediaPlayer(sourceDeckId)
 		if (player?.paused) player.play()
 	}

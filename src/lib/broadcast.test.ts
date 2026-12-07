@@ -26,7 +26,12 @@ vi.mock('#lib/player/playback.js', () => ({
 	play: vi.fn(),
 	seekTo: vi.fn(),
 	getMediaPlayer: () => null,
-	playChannel: vi.fn(),
+	// Like the real one: a missing deck is opened anew, under the next id
+	playChannel: vi.fn(async (deckId: number, _channel: unknown, id = A) => {
+		if (!decks[deckId]) deckId = nextDeckId++
+		decks[deckId] ??= {id: deckId}
+		decks[deckId].playlist_track = id
+	}),
 	applyRemoteState: (id: number, state: object) => decks[id] && Object.assign(decks[id], state)
 }))
 vi.mock('#lib/player/user-initiated-play.js', () => ({
@@ -42,7 +47,8 @@ vi.mock('#lib/collections/tracks.js', () => ({
 }))
 vi.mock('#lib/collections/broadcasts.js', () => ({
 	broadcastsCollection: {state: liveBroadcasts, utils: {writeDelete: vi.fn()}},
-	isBroadcastFresh: () => true
+	isBroadcastFresh: () => true,
+	BROADCAST_STALE_MS: 60000
 }))
 vi.mock('#lib/collections/channels.js', () => ({
 	channelsCollection: {get: () => undefined, state: new Map()}
@@ -55,6 +61,8 @@ vi.mock('@radio4000/sdk', () => {
 		select: () => query,
 		eq: () => query,
 		single: () => query,
+		insert: () => query,
+		delete: () => query,
 		throwOnError: async () => ({data: {decks: [], created_at: 'new'}})
 	}
 	const channel = () => {
@@ -72,7 +80,9 @@ vi.mock('@radio4000/sdk', () => {
 	return {sdk: {supabase: {from: () => query, channel}}}
 })
 
-const {joinBroadcast, resyncBroadcastDeck} = await import('./broadcast.js')
+const {joinBroadcast, resyncBroadcastDeck, startChannelBroadcast, stopBroadcast} = await import(
+	'./broadcast.js'
+)
 
 const A = 'aaaaaaaa-0000-0000-0000-000000000000'
 const B = 'bbbbbbbb-0000-0000-0000-000000000000'
@@ -130,4 +140,14 @@ it('Sync puts a detached listener back on the live track, and says so when nothi
 	liveBroadcasts.set('live', live)
 	expect(await resyncBroadcastDeck(90)).toBe(true)
 	expect(decks[90]).toMatchObject({listening_detached: false, playlist_track: A, is_playing: true})
+})
+
+it('goes live in one click on a fresh load, when there is no deck yet', async () => {
+	for (const id of Object.keys(decks)) delete decks[Number(id)]
+	// As after a reload: the active id points at a deck that isn't there
+	appState.active_deck_id = nextDeckId - 1
+	const res = await startChannelBroadcast({id: 'c1', slug: 'c1'})
+	expect(res).toEqual({ok: true})
+	expect(Object.values(decks)).toMatchObject([{playlist_track: A, broadcasting_channel_id: 'c1'}])
+	await stopBroadcast('c1')
 })
