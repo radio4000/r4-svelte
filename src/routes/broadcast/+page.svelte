@@ -31,6 +31,8 @@
 			</span>
 		{:else if userChannel}
 			<BroadcastToggle channel={userChannel} />
+		{:else if appState.user}
+			<a class="btn" href={resolve('/create-channel')}>{m.nav_channels()}</a>
 		{:else}
 			<span class="idle">{m.broadcasts_none()}</span>
 		{/if}

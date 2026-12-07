@@ -104,6 +104,18 @@
 			<AddTrackDialog class="nav-btn" label={m.track_add_title()} />
 			{#if userChannel}
 				<BroadcastToggle channel={userChannel} class="nav-btn" />
+			{:else}
+				<a
+					href={isSignedIn
+						? resolve('/create-channel')
+						: resolve('/auth') + `?redirect=${encodeURIComponent(resolve('/broadcast'))}`}
+					class="btn nav-btn"
+					aria-label={m.nav_broadcast()}
+					{@attach tooltip({content: m.nav_broadcast()})}
+				>
+					<Icon icon="signal" />
+					<span class="btn-label">{m.nav_broadcast()}</span>
+				</a>
 			{/if}
 			{#if !isSignedIn}
 				<a
