@@ -25,7 +25,15 @@
 		shuffleArray,
 		shuffleSeed
 	} from '#lib/utils.js'
-	import {joinAutoRadio, loadDeckView, newestFirst, playTrack, toggleChannelPlay} from '#lib/api.js'
+	import {
+		ensureActiveDeck,
+		joinAutoRadio,
+		loadDeckView,
+		newestFirst,
+		playTrack,
+		setPlaylist,
+		toggleChannelPlay
+	} from '#lib/api.js'
 	import {findChannelDeck, isBroadcasting} from '#lib/deck.js'
 	import {appPresence, channelPresence} from '#lib/presence.svelte.js'
 	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
@@ -50,6 +58,8 @@
 	const FEATURED_COUNT_LOGGEDOUT = 20
 	const FEATURED_DAYS = 30
 	const LATEST_COUNT = 7
+	// Play in the header plays this many of the latest; the rows show the first LATEST_COUNT
+	const LATEST_PLAY_COUNT = 50
 	const TAG_COUNT = 13
 
 	const isSignedIn = $derived(!!appState.user)
@@ -166,11 +176,20 @@
 			: tracks
 		return scoped
 			.orderBy(({t}) => t.created_at, {direction: 'desc', stringSort: 'lexical'})
-			.limit(LATEST_COUNT)
+			.limit(LATEST_PLAY_COUNT)
 	})
-	const latestTracks = $derived(
+	const latestPlayTracks = $derived(
 		/** @type {import('#lib/types.js').Track[]} */ (latestQuery.data ?? [])
 	)
+	const latestTracks = $derived(latestPlayTracks.slice(0, LATEST_COUNT))
+	const latestTitle = $derived(followedSlugs ? m.home_latest_following() : m.home_latest())
+	async function playLatest() {
+		const ids = latestPlayTracks.map((t) => t.id)
+		if (!ids.length) return
+		const deckId = ensureActiveDeck().id
+		setPlaylist(deckId, ids, {title: latestTitle})
+		await playTrack(deckId, ids[0], null, 'play_search')
+	}
 
 	// Featured: a daily pick from the quality pool
 	let featuredPool = $state(/** @type {import('#lib/types.js').Channel[]} */ ([]))
@@ -411,7 +430,11 @@
 	{#if channelKnown}
 		<section>
 			<header>
-				<h2>{followedSlugs ? m.home_latest_following() : m.home_latest()}</h2>
+				<h2>{latestTitle}</h2>
+				<!-- Always there, so the header keeps its height while the feed loads -->
+				<button type="button" class="btn" disabled={!latestTracks.length} onclick={playLatest}>
+					<Icon icon="play-fill" />{m.common_play()}
+				</button>
 				<a
 					href={followedSlugs
 						? resolve('/explore/tracks/network')
@@ -422,12 +445,7 @@
 			<!-- Holds the height of a full preview, so a short or empty feed moves nothing below -->
 			<div class="feed">
 				{#if latestTracks.length}
-					<Tracklist
-						tracks={latestTracks}
-						showSlug
-						playContext
-						playlistTitle={followedSlugs ? m.home_latest_following() : m.home_latest()}
-					/>
+					<Tracklist tracks={latestTracks} showSlug playContext playlistTitle={latestTitle} />
 				{:else if latestWaiting || !(latestQuery.isReady || latestQuery.isLoadingError)}
 					{@render rowsSkeleton(LATEST_COUNT)}
 					<p role="status" class="visually-hidden">{m.common_loading()}</p>
@@ -553,7 +571,7 @@
 		margin-bottom: var(--space-1);
 
 		h2 {
-			margin: 0;
+			margin: 0 auto 0 0;
 			font-size: var(--font-5);
 		}
 
