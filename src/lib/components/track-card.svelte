@@ -19,6 +19,7 @@
 	import PopoverMenu from './popover-menu.svelte'
 	import Dialog from './dialog.svelte'
 	import LinkEntities from './link-entities.svelte'
+	import ChannelAvatar from './channel-avatar.svelte'
 	import {tooltip} from './tooltip-attachment.svelte.js'
 	import * as m from '#lib/paraglide/messages.js'
 	import {isDbId, trackImageUrl} from '#lib/utils.js'
@@ -86,6 +87,12 @@
 					(ch) => ch.slug === track.slug && canEditChannel(ch.id)
 				)
 			)
+	)
+	// The channel a cross-channel row comes from, if synced: its name and avatar
+	const sourceChannel = $derived(
+		showSlug
+			? [...channelsCollection.state.values()].find((ch) => ch.slug === track.slug)
+			: undefined
 	)
 	// The menu's middle group (the track itself) can be empty, e.g. a local track in embed mode
 	const showTrackGroup = $derived(
@@ -242,6 +249,12 @@
 			{/if}
 		{/if}
 		<div class="text">
+			{#if showSlug && track.slug}
+				<a class="channel-source" href={resolve('/[slug]', {slug: track.slug})}>
+					<ChannelAvatar id={sourceChannel?.image} size={64} />
+					{sourceChannel?.name || track.slug}
+				</a>
+			{/if}
 			<h3 class={['title', {locatable: Boolean(onLocate && !linkTitleToTrack)}]} onclick={onLocate}>
 				{#if linkTitleToTrack && isRealTrack && !appState.embed_mode}
 					<a href={permalink}>{track.title}</a>
@@ -249,24 +262,19 @@
 					{track.title}
 				{/if}
 			</h3>
-			{#if description || track.description || (showSlug && track.slug)}
+			{#if description}
+				<p class="description">{@render description()}</p>
+			{:else if track.description}
 				<p class="description">
-					{#if showSlug && track.slug}
-						<a class="channel-slug" href={resolve('/[slug]', {slug: track.slug})}>@{track.slug}</a>
-					{/if}
-					{#if description}
-						{@render description()}
-					{:else if track.description}
-						<LinkEntities
-							slug={track.slug}
-							filterMentions
-							text={track.description}
-							{onTagClick}
-							{onMentionClick}
-							{selectedTags}
-							deckId={matchedDeckId}
-						/>
-					{/if}
+					<LinkEntities
+						slug={track.slug}
+						filterMentions
+						text={track.description}
+						{onTagClick}
+						{onMentionClick}
+						{selectedTags}
+						deckId={matchedDeckId}
+					/>
 				</p>
 			{/if}
 		</div>
@@ -633,10 +641,21 @@
 		gap: var(--space-1);
 	}
 
-	.channel-slug {
-		margin-inline-end: 0.25em;
-		color: inherit;
+	.channel-source {
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		font-size: var(--font-2);
+		color: light-dark(var(--gray-11), var(--gray-10));
 		text-decoration: none;
+		:global(img, .fallback) {
+			flex: none;
+			width: 1rem;
+			height: 1rem;
+			border-radius: 50%;
+			object-fit: cover;
+		}
 		@media (hover: hover) and (pointer: fine) {
 			&:hover {
 				text-decoration: underline;
