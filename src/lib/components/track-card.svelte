@@ -249,12 +249,6 @@
 			{/if}
 		{/if}
 		<div class="text">
-			{#if showSlug && track.slug}
-				<a class="channel-source" href={resolve('/[slug]', {slug: track.slug})}>
-					<ChannelAvatar id={sourceChannel?.image} size={64} />
-					{sourceChannel?.name || track.slug}
-				</a>
-			{/if}
 			<h3 class={['title', {locatable: Boolean(onLocate && !linkTitleToTrack)}]} onclick={onLocate}>
 				{#if linkTitleToTrack && isRealTrack && !appState.embed_mode}
 					<a href={permalink}>{track.title}</a>
@@ -276,6 +270,12 @@
 						deckId={matchedDeckId}
 					/>
 				</p>
+			{/if}
+			{#if showSlug && track.slug}
+				<a class="channel-source" href={resolve('/[slug]', {slug: track.slug})}>
+					<ChannelAvatar id={sourceChannel?.image} size={64} />
+					{sourceChannel?.name || track.slug}
+				</a>
 			{/if}
 		</div>
 		{#if track.slug && track.discogs_url && !appState.embed_mode}
