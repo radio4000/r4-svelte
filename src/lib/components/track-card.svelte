@@ -212,7 +212,10 @@
 	}
 </script>
 
-<article class={{'track-card': true, active, selected: selected && !active}} bind:this={articleEl}>
+<article
+	class={{'track-card': true, active, selected: selected && !active, sourced: showSlug}}
+	bind:this={articleEl}
+>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="card"
@@ -274,7 +277,7 @@
 			{#if showSlug && track.slug}
 				<a class="channel-source" href={resolve('/[slug]', {slug: track.slug})}>
 					<ChannelAvatar id={sourceChannel?.image} size={64} />
-					{sourceChannel?.name || track.slug}
+					<span>{sourceChannel?.name || track.slug}</span>
 				</a>
 			{/if}
 		</div>
@@ -641,14 +644,44 @@
 		gap: var(--space-1);
 	}
 
+	/* Wide rows: the channel takes a fixed column at the end, just before the menu */
+	.sourced {
+		container-type: inline-size;
+	}
+
+	@container (width >= 40rem) {
+		.text {
+			flex: 1;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 12rem;
+			grid-template-rows: auto auto;
+			column-gap: 1rem;
+			align-content: center;
+			> :global(*) {
+				grid-column: 1;
+			}
+		}
+		.text > .channel-source {
+			grid-column: 2;
+			grid-row: 1 / -1;
+			align-self: center;
+		}
+	}
+
 	.channel-source {
 		align-self: flex-start;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3em;
 		font-size: var(--font-2);
+		max-width: 100%;
 		color: light-dark(var(--gray-11), var(--gray-10));
 		text-decoration: none;
+		span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 		:global(img, .fallback) {
 			flex: none;
 			width: 1rem;
