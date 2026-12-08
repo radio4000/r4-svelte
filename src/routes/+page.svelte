@@ -805,11 +805,6 @@
 		}
 	}
 
-	/* Rows line up with the section headings */
-	section :global(.track-with-channel) {
-		padding-inline: 0;
-	}
-
 	/* Your channel follows the home column, not the window: beside an open deck the column
 	   is narrow on a wide screen. Wide, it is one row: avatar, name and stats, actions.
 	   Narrower, the actions get their own row of even buttons that wrap. */

@@ -9,7 +9,6 @@
 	import {daysAgoIso} from '#lib/dates.js'
 	import {getFollowedChannels} from '#lib/followed-channels.svelte.js'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import ExplorePageHeader from '#lib/components/explore-page-header.svelte'
 	import SearchInput from '#lib/components/search-input.svelte'
 	import Seo from '#lib/components/seo.svelte'
@@ -77,9 +76,8 @@
 				<p class="day-header">{group.label}</p>
 				<ul class="list">
 					{#each group.tracks as track (track.id)}
-						<li class="track-with-channel">
-							<TrackCard {track} />
-							<ChannelMicroCard slug={track.slug} />
+						<li>
+							<TrackCard {track} showSlug />
 						</li>
 					{/each}
 				</ul>
@@ -95,23 +93,6 @@
 </div>
 
 <style>
-	.track-with-channel {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		gap: var(--space-1);
-		padding-inline: 0.5rem;
-	}
-
-	.track-with-channel :global(article) {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.track-with-channel :global(.card) {
-		padding-inline-start: 0;
-	}
-
 	.feed {
 		padding: 0;
 	}

@@ -249,30 +249,32 @@
 					{track.title}
 				{/if}
 			</h3>
-			{#if description}
-				<p class="description">{@render description()}</p>
-			{:else if track.description}
+			{#if description || track.description || (showSlug && track.slug)}
 				<p class="description">
-					<LinkEntities
-						slug={track.slug}
-						filterMentions
-						text={track.description}
-						{onTagClick}
-						{onMentionClick}
-						{selectedTags}
-						deckId={matchedDeckId}
-					/>
+					{#if showSlug && track.slug}
+						<a class="channel-slug" href={resolve('/[slug]', {slug: track.slug})}>@{track.slug}</a>
+					{/if}
+					{#if description}
+						{@render description()}
+					{:else if track.description}
+						<LinkEntities
+							slug={track.slug}
+							filterMentions
+							text={track.description}
+							{onTagClick}
+							{onMentionClick}
+							{selectedTags}
+							deckId={matchedDeckId}
+						/>
+					{/if}
 				</p>
 			{/if}
 		</div>
-		{#if (track.slug && track.discogs_url && !appState.embed_mode) || showSlug}
+		{#if track.slug && track.discogs_url && !appState.embed_mode}
 			<div class="meta">
-				{#if track.slug && track.discogs_url && !appState.embed_mode}
-					<a href="{permalink}/discogs" class="btn ghost discogs" title={m.track_meta_discogs()}
-						><Icon icon="radio-on" size={14} /></a
-					>
-				{/if}
-				{#if showSlug}<small>@{track.slug}</small>{/if}
+				<a href="{permalink}/discogs" class="btn ghost discogs" title={m.track_meta_discogs()}
+					><Icon icon="radio-on" size={14} /></a
+				>
 			</div>
 		{/if}
 	</div>
@@ -631,9 +633,14 @@
 		gap: var(--space-1);
 	}
 
-	@container (width < 80ch) {
-		.meta small {
-			display: none;
+	.channel-slug {
+		margin-inline-end: 0.25em;
+		color: inherit;
+		text-decoration: none;
+		@media (hover: hover) and (pointer: fine) {
+			&:hover {
+				text-decoration: underline;
+			}
 		}
 	}
 

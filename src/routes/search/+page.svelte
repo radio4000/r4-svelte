@@ -5,7 +5,6 @@
 	import {queryView} from '#lib/views.svelte.js'
 	import {serializeView, viewFromUrl, viewLabel, viewToUrl} from '#lib/views.js'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import ChannelCard from '#lib/components/channel-card.svelte'
 	import {playTrack, setPlaylist, loadDeckView} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -298,9 +297,10 @@
 				</header>
 				<ul class="list">
 					{#each tracks as track, index (track.id)}
-						<li class="track-with-channel">
+						<li>
 							<TrackCard
 								{track}
+								showSlug
 								{index}
 								onPlay={(trackId) => {
 									const ids = tracks.map((t) => t.id)
@@ -312,7 +312,6 @@
 								onTagClick={toggleTag}
 								{selectedTags}
 							/>
-							<ChannelMicroCard slug={track.slug} />
 						</li>
 					{/each}
 				</ul>

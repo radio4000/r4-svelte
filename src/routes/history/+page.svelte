@@ -25,7 +25,6 @@
 	import {getPlayCountThreshold} from '#lib/utils.js'
 	import {tracksCollection, watchTracks} from '#lib/collections/tracks.js'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import SearchInput from '#lib/components/search-input.svelte'
 	import FilterChips from '#lib/components/filter-chips.svelte'
 	import {listboxNav} from '#lib/components/listbox-nav.svelte.js'
@@ -415,6 +414,7 @@
 							</span>
 							<TrackCard
 								track={play.track}
+								showSlug
 								{deckLookup}
 								selected={selectedPlayId === play.id}
 								onPlay={() => playHistoryTrack(play)}
@@ -434,7 +434,6 @@
 									{/if}
 								{/snippet}
 							</TrackCard>
-							<ChannelMicroCard slug={play.track.slug} />
 						</li>
 					{/each}
 				</ul>

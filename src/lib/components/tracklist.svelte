@@ -2,7 +2,6 @@
 	/** List of tracks, optionally grouped by year/month and virtually scrolled for long lists. Clicking a track plays it in the given playlist context. */
 	import SvelteVirtualList from '@humanspeak/svelte-virtual-list'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import {listboxNav} from '#lib/components/listbox-nav.svelte.js'
 	import {playTrack, setPlaylist} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -245,12 +244,11 @@
 		selected={selectedTrackId === track.id}
 		onPlay={playContext ? playFromList : undefined}
 		canEdit={canEditItem(track)}
-		showSlug={false}
+		{showSlug}
 		{onTagClick}
 		{onMentionClick}
 		{selectedTags}
 	/>
-	{#if showSlug}<ChannelMicroCard slug={track.slug} />{/if}
 	{@render footer?.({track})}
 {/snippet}
 
@@ -275,7 +273,6 @@
 							class={{
 								'virtual-item': true,
 								'track-item': true,
-								'track-with-channel': showSlug,
 								'sticky-active':
 									deckId != null && appState.decks[deckId]?.playlist_track === item.track?.id
 							}}
@@ -321,7 +318,7 @@
 								{@const track = item.track}
 								{@const index = item.index}
 								<li
-									class={{'cv-row': true, 'track-with-channel': showSlug}}
+									class="cv-row"
 									role="option"
 									aria-selected="false"
 									id="track-{track.id}"
@@ -355,7 +352,7 @@
 		>
 			{#each tracks as track, index (track.id)}
 				<li
-					class={{'cv-row': true, 'track-with-channel': showSlug}}
+					class="cv-row"
 					role="option"
 					aria-selected="false"
 					id="track-{track.id}"
