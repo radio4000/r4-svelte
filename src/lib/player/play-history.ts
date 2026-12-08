@@ -41,6 +41,7 @@ export function capturePlayHistory(
 			start_reason: startReason,
 			shuffle: deck.shuffle,
 			auto_radio: !!deck.auto_radio,
+			deck_id: deck.id,
 			broadcast: !!deck.listening_to_channel_id
 		})
 	}
