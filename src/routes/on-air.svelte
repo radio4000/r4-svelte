@@ -42,6 +42,8 @@
 	/** Recent play and end events looked through for this session's: about 500 plays */
 	const SESSION_SCAN = 1000
 	const MENTIONS_COUNT = 5
+	/** Up next shows this many rows per deck; a line counts the rest */
+	const UP_NEXT = 5
 	/** This session shows the last this many; Show all has the rest */
 	const SESSION_ROWS = 20
 	const MENTIONS_DAYS = 7
@@ -132,15 +134,31 @@
 				deck.playlist_track,
 				scheduledTrack,
 				now + (Number.isFinite(remaining) ? remaining * 1000 : 0),
-				{startKnown: Number.isFinite(remaining), max: multi ? 8 : 20}
+				{startKnown: Number.isFinite(remaining), max: UP_NEXT, min: UP_NEXT}
 			)
+			// What's queued after the current track to the queue's end, beyond the rows shown
+			const queue = getActiveQueue(deck)
+			const rest = queue.slice(queue.indexOf(deck.playlist_track ?? '') + 1)
+			const queuedMs = rest.reduce((sum, id) => {
+				const t = scheduledTrack(id)
+				return sum + (t && !t.playback_error && t.duration ? t.duration * 1000 : 0)
+			}, 0)
 			return {
 				deck,
 				slots,
+				more: Math.max(0, rest.length - slots.length),
+				queuedMs,
 				unknown: slots.some((s) => s.earliest || (!s.duration && !s.skip))
 			}
 		})
 	)
+	/** "1h 20m", "45m" @param {number} ms */
+	function queuedTime(ms) {
+		const minutes = Math.round(ms / 60000)
+		const h = Math.floor(minutes / 60)
+		const min = minutes % 60
+		return h ? (min ? `${h}h ${min}m` : `${h}h`) : `${min}m`
+	}
 	const clock = $derived(new Intl.DateTimeFormat(getLocale(), {hour: '2-digit', minute: '2-digit'}))
 
 	// What played on air since going live, newest first (see on-air-session.ts). The same track
@@ -295,8 +313,7 @@
 <section data-onair-list>
 	<header><h2>{m.home_onair_up_next()}</h2></header>
 	<div data-decks={multi || undefined}>
-		{#each schedules as { deck, slots, unknown } (deck.id)}
-			{@const longest = Math.max(1, ...slots.map((s) => s.duration ?? 0))}
+		{#each schedules as { deck, slots, unknown, more, queuedMs } (deck.id)}
 			<div>
 				{#if multi}<h3>{deckLabel(deck.id)}</h3>{/if}
 				{#if slots.length}
@@ -326,18 +343,19 @@
 											? formatDuration(slot.duration)
 											: '?'}</span
 								>
-								{#if slot.duration}
-									<meter
-										min="0"
-										max={longest}
-										value={slot.duration}
-										aria-hidden="true"
-										style:--fill="{(slot.duration / longest) * 100}%"
-									></meter>
-								{/if}
 							</li>
 						{/each}
 					</ol>
+					{#if more}
+						<p data-more>
+							{[
+								m.home_onair_more({count: more}),
+								queuedMs && m.home_onair_queued({time: queuedTime(queuedMs)})
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</p>
+					{/if}
 					{#if unknown || !deck.is_playing || slots.at(-1)?.last}
 						<p>
 							{#if slots.at(-1)?.last}{m.home_onair_schedule_stops()}{/if}
@@ -521,7 +539,7 @@
 		}
 	}
 
-	/* Start, title and length on one line, a bar as long as the track below it */
+	/* Start, title and length on one line */
 	[data-schedule] {
 		display: grid;
 		gap: 2px;
@@ -556,6 +574,11 @@
 			white-space: nowrap;
 		}
 
+		/* Muted, so the titles lead */
+		time {
+			color: var(--gray-8);
+		}
+
 		a,
 		[data-title] {
 			min-width: 0;
@@ -576,32 +599,12 @@
 				}
 			}
 		}
-
-		/* Drawn by hand: meter styling differs per browser */
-		meter {
-			grid-column: 1 / -1;
-			appearance: none;
-			width: 100%;
-			height: 3px;
-			margin-top: 2px;
-			border: 0;
-			border-radius: 2px;
-			background: linear-gradient(var(--accent-9), var(--accent-9)) no-repeat 0 0 / var(--fill) 100%;
-
-			&::-webkit-meter-bar,
-			&::-webkit-meter-optimum-value {
-				background: none;
-				border: 0;
-			}
-			&::-moz-meter-bar {
-				background: none;
-			}
-		}
 	}
 
 	[data-onair-list] p {
 		margin-top: var(--space-1);
 		font-size: var(--font-3);
+		color: var(--gray-10);
 	}
 
 	[data-onair-list] > p {
