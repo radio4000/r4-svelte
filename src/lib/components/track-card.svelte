@@ -19,7 +19,7 @@
 	import PopoverMenu from './popover-menu.svelte'
 	import Dialog from './dialog.svelte'
 	import LinkEntities from './link-entities.svelte'
-	import ChannelAvatar from './channel-avatar.svelte'
+	import ChannelSource from './channel-source.svelte'
 	import {tooltip} from './tooltip-attachment.svelte.js'
 	import * as m from '#lib/paraglide/messages.js'
 	import {isDbId, trackImageUrl} from '#lib/utils.js'
@@ -87,12 +87,6 @@
 					(ch) => ch.slug === track.slug && canEditChannel(ch.id)
 				)
 			)
-	)
-	// The channel a cross-channel row comes from, if synced: its name and avatar
-	const sourceChannel = $derived(
-		showSlug
-			? [...channelsCollection.state.values()].find((ch) => ch.slug === track.slug)
-			: undefined
 	)
 	// The menu's middle group (the track itself) can be empty, e.g. a local track in embed mode
 	const showTrackGroup = $derived(
@@ -275,10 +269,7 @@
 				</p>
 			{/if}
 			{#if showSlug && track.slug}
-				<a class="channel-source" href={resolve('/[slug]', {slug: track.slug})}>
-					<ChannelAvatar id={sourceChannel?.image} size={64} />
-					<span>{sourceChannel?.name || track.slug}</span>
-				</a>
+				<div class="source"><ChannelSource slug={track.slug} /></div>
 			{/if}
 		</div>
 		{#if track.slug && track.discogs_url && !appState.embed_mode}
@@ -661,39 +652,18 @@
 				grid-column: 1;
 			}
 		}
-		.text > .channel-source {
+		.text > .source {
 			grid-column: 2;
 			grid-row: 1 / -1;
 			align-self: center;
+			justify-self: end;
 		}
 	}
 
-	.channel-source {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3em;
-		font-size: var(--font-2);
-		max-width: 100%;
-		color: light-dark(var(--gray-11), var(--gray-10));
-		text-decoration: none;
-		span {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		:global(img, .fallback) {
-			flex: none;
-			width: 1rem;
-			height: 1rem;
-			border-radius: 50%;
-			object-fit: cover;
-		}
-		@media (hover: hover) and (pointer: fine) {
-			&:hover {
-				text-decoration: underline;
-			}
-		}
+	.source {
+		display: flex;
+		min-width: 0;
+		margin-inline-start: -2px;
 	}
 
 	article {

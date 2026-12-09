@@ -2,9 +2,7 @@
 	/** List of tracks, optionally grouped by year/month and virtually scrolled for long lists. Clicking a track plays it in the given playlist context. */
 	import SvelteVirtualList from '@humanspeak/svelte-virtual-list'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelAvatar from '#lib/components/channel-avatar.svelte'
-	import {channelsCollection} from '#lib/collections/channels.js'
-	import {resolve} from '$app/paths'
+	import ChannelSource from '#lib/components/channel-source.svelte'
 	import {listboxNav} from '#lib/components/listbox-nav.svelte.js'
 	import {playTrack, setPlaylist} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -357,13 +355,8 @@
 		>
 			{#each tracks as track, index (track.id)}
 				{#if groupByChannel && track.slug && tracks[index - 1]?.slug !== track.slug}
-					{@const channel = [...channelsCollection.state.values()].find(
-						(c) => c.slug === track.slug
-					)}
 					<li class="run-head" role="none">
-						<a href={resolve('/[slug]', {slug: track.slug})}>
-							<ChannelAvatar id={channel?.image} size={64} />{channel?.name || track.slug}
-						</a>
+						<ChannelSource slug={track.slug} />
 					</li>
 				{/if}
 				<li
@@ -387,20 +380,15 @@
 <style>
 	/* groupByChannel: the channel line heads its run, and the run is one box */
 	.run-head {
-		padding: 0.5rem 0.5rem 0.25rem;
-		font-size: var(--font-2);
-		a {
-			display: inline-flex;
-			align-items: center;
-			gap: 0.3em;
-			color: light-dark(var(--gray-11), var(--gray-10));
-			text-decoration: none;
+		display: flex;
+		padding: 0 0.25rem 0.25rem;
+		&:not(:first-child) {
+			margin-top: 1rem;
 		}
-		:global(img, .fallback) {
-			flex: none;
-			width: 1rem;
-			height: 1rem;
-			border-radius: 50%;
+		@media (hover: hover) and (pointer: fine) {
+			&:hover {
+				background: none;
+			}
 		}
 	}
 
