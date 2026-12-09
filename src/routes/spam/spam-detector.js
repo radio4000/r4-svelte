@@ -73,6 +73,12 @@ const musicTerms = [
 	'remix'
 ]
 
+const escapeRegex = (s) => s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const spamTextPattern = new RegExp(
+	`\\b(${[...spamKeywords, ...suspiciousPhrases].map(escapeRegex).join('|')})\\b`,
+	'i'
+)
+
 /**
  * Analyze a channel for spam indicators
  * @param {{name?: string | null, slug?: string | null, description?: string | null, created_at?: string | null}} channel
@@ -378,12 +384,9 @@ export function analyzeChannel(channel, tracks = []) {
 			evidence.trackSignals.push(...offendingDomains.slice(0, 3))
 		}
 
+		// A music url pasted in both fields is a slip, not spam.
 		const discogsMatchTracks = tracks.filter(
-			(track) =>
-				track.url &&
-				track.discogs_url &&
-				track.url === track.discogs_url &&
-				!/discogs\.com/i.test(track.url)
+			(track) => track.url && track.url === track.discogs_url && !isMusicUrl(track.url)
 		)
 		if (discogsMatchTracks.length > 0) {
 			structuralScore += 10
@@ -391,11 +394,34 @@ export function analyzeChannel(channel, tracks = []) {
 			reasons.push(`Track url equals discogs_url (${discogsMatchTracks.length})`)
 		}
 
-		const longDescriptionTracks = tracks.filter((track) => (track.description?.length ?? 0) > 300)
+		// Long descriptions on music links are copied liner notes; on other links, ad copy.
+		const longDescriptionTracks = tracks.filter(
+			(track) => (track.description?.length ?? 0) > 300 && !isMusicUrl(track.url)
+		)
 		if (longDescriptionTracks.length > 0) {
 			structuralScore += Math.min(longDescriptionTracks.length, 3) * 4
 			evidence.trackSignals.push(`${longDescriptionTracks.length} track(s) with long description`)
 			reasons.push(`Long track descriptions (${longDescriptionTracks.length})`)
+		}
+
+		// Bots now add dozens of tracks, often music links (their own soundcloud) titled
+		// like ads. Score the share of tracks whose title or description reads as spam.
+		const promoTracks = tracks.filter((track) =>
+			spamTextPattern.test(`${track.title ?? ''} ${track.description ?? ''}`)
+		)
+		const promoFraction = promoTracks.length / trackCountTotal
+		if (promoTracks.length >= 3 && promoFraction >= 0.2) {
+			structuralScore += 6 + promoFraction * 10
+			evidence.trackSignals.push(`${promoTracks.length}/${trackCountTotal} promo tracks`)
+			reasons.push(`Spam words in tracks (${promoTracks.length}/${trackCountTotal})`)
+		}
+
+		// The same few links added over and over.
+		const repeats = trackCountTotal - new Set(tracks.map((track) => track.url)).size
+		if (trackCountTotal >= 10 && repeats / trackCountTotal >= 0.25) {
+			structuralScore += 4
+			evidence.trackSignals.push(`${repeats} repeated urls`)
+			reasons.push(`Repeated track urls (${repeats}/${trackCountTotal})`)
 		}
 	}
 

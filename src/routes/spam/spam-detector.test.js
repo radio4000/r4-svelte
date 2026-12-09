@@ -42,6 +42,34 @@ describe('analyzeChannel structural track signals', () => {
 		expect(result.isSpam).toBe(false)
 	})
 
+	test('flags a channel of 20 soundcloud tracks titled like ads', () => {
+		const channel = {name: 'anthony', description: '', created_at: '2026-01-01'}
+		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ (
+			Array.from({length: 20}, (_, i) => ({
+				id: `t${i}`,
+				title: i % 2 ? 'Best dentist in Surrey' : 'Affordable SEO services',
+				url: `https://soundcloud.com/user-1/ad-${i % 4}`
+			}))
+		)
+
+		const result = analyzeChannel(channel, tracks)
+
+		expect(result.isSpam).toBe(true)
+		expect(result.evidence.trackSignals).toEqual(
+			expect.arrayContaining(['20/20 promo tracks', '16 repeated urls'])
+		)
+	})
+
+	test('a youtube url pasted as discogs_url is not spam', () => {
+		const channel = {name: 'Popi', description: '', created_at: '2024-01-01'}
+		const url = 'https://youtu.be/abc'
+		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ ([
+			{id: 't1', title: 'Song', url, discogs_url: url, description: 'liner notes '.repeat(40)}
+		])
+
+		expect(analyzeChannel(channel, tracks).isSpam).toBe(false)
+	})
+
 	test('a legit channel name/description does not get flooded by word lists alone', () => {
 		// No tracks passed — word-list evidence should stay secondary, not force isSpam on its own
 		const channel = {

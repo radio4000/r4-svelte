@@ -16,7 +16,10 @@
 	import AdminCodeDialog from './admin-code-dialog.svelte'
 	import {splitReview} from './review.js'
 
+	// Review small channels, and bigger ones whose account is young: bots now add more than
+	// a handful of tracks. Old big channels stay out, their tracks would be too many to load.
 	const MAX_TRACK_COUNT = 10
+	const YOUNG_ACCOUNT_DAYS = 730
 	const MIN_CONFIDENCE = 0.5
 	const TRACK_SLUG_BATCH_SIZE = 25
 
@@ -48,12 +51,13 @@
 	}
 
 	const channelsQuery = createQuery(() => ({
-		queryKey: ['spam-angel', 'channels', MAX_TRACK_COUNT],
+		queryKey: ['spam-angel', 'channels', MAX_TRACK_COUNT, YOUNG_ACCOUNT_DAYS],
 		queryFn: async () => {
+			const since = new Date(Date.now() - YOUNG_ACCOUNT_DAYS * 864e5).toISOString()
 			const {data, error} = await sdk.supabase
 				.from('channels_with_tracks')
 				.select('*')
-				.lt('track_count', MAX_TRACK_COUNT)
+				.or(`track_count.lt.${MAX_TRACK_COUNT},created_at.gte.${since}`)
 				.order('created_at', {ascending: false})
 			if (error) throw error
 			return data ?? []
@@ -303,7 +307,8 @@
 	</header>
 
 	<p class="note">
-		New channels with fewer than {MAX_TRACK_COUNT} tracks that look like spam.
+		Channels with fewer than {MAX_TRACK_COUNT} tracks, or created in the last two years, that look like
+		spam.
 		{#if isAdmin}
 			Quarantine hides the account and deletes it after 30 days, unless released.
 		{:else}
