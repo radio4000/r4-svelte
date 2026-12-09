@@ -37,15 +37,25 @@
 	</header>
 </article>
 
-<figure>
-	<img
-		src="/images/illustrations/the-burning-of-the-library-alexandria-391-ad.webp"
-		alt={m.about_alexandria_alt()}
-		width="1836"
-		height="1552"
-	/>
-	<figcaption>{m.about_alexandria_caption()}</figcaption>
-</figure>
+{#if featuredChannels.length}
+	<section class="about-slideshow">
+		<CoverFlip items={featuredChannels} orientation="horizontal" class="featured-flip">
+			{#snippet item({item: channel, active})}
+				<div class="flip-card" class:active>
+					<ChannelCard {channel} />
+				</div>
+			{/snippet}
+			{#snippet active({item: channel})}
+				<p class="flip-label">
+					<a href={resolve('/[slug]', {slug: channel.slug})}>{channel.name}</a>
+					{#if channel.description}
+						<span class="flip-desc">— {trimWithEllipsis(channel.description, 140)}</span>
+					{/if}
+				</p>
+			{/snippet}
+		</CoverFlip>
+	</section>
+{/if}
 
 <article class="constrained">
 	<p>{m.about_intro()}</p>
@@ -84,25 +94,15 @@
 	</ul>
 </article>
 
-{#if featuredChannels.length}
-	<section class="about-slideshow">
-		<CoverFlip items={featuredChannels} orientation="horizontal" class="featured-flip">
-			{#snippet item({item: channel, active})}
-				<div class="flip-card" class:active>
-					<ChannelCard {channel} />
-				</div>
-			{/snippet}
-			{#snippet active({item: channel})}
-				<p class="flip-label">
-					<a href={resolve('/[slug]', {slug: channel.slug})}>{channel.name}</a>
-					{#if channel.description}
-						<span class="flip-desc">— {trimWithEllipsis(channel.description, 140)}</span>
-					{/if}
-				</p>
-			{/snippet}
-		</CoverFlip>
-	</section>
-{/if}
+<figure>
+	<img
+		src="/images/illustrations/the-burning-of-the-library-alexandria-391-ad.webp"
+		alt={m.about_alexandria_alt()}
+		width="1836"
+		height="1552"
+	/>
+	<figcaption>{m.about_alexandria_caption()}</figcaption>
+</figure>
 
 <footer class="about-actions">
 	<menu class="about-actions-group constrained">
