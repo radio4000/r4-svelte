@@ -25,6 +25,7 @@
 	top: 0;
 	z-index: 20;
 	background: var(--color-interface);
+	border-radius: var(--border-radius);
 
 	h1 {
 		margin: 0;
