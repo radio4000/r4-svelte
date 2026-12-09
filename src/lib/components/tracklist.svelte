@@ -2,7 +2,7 @@
 	/** List of tracks, optionally grouped by year/month and virtually scrolled for long lists. Clicking a track plays it in the given playlist context. */
 	import SvelteVirtualList from '@humanspeak/svelte-virtual-list'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
+	import ChannelSource from '#lib/components/channel-source.svelte'
 	import {listboxNav} from '#lib/components/listbox-nav.svelte.js'
 	import {playTrack, setPlaylist} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
@@ -28,6 +28,7 @@
 		virtual?: boolean,
 		playContext?: boolean,
 		showSlug?: boolean,
+		groupByChannel?: boolean, // flat list only: a run of tracks from one channel shares one box under one channel line
 		selectedTrackId?: string | null,
 		onSelectTrack?: (trackId: string | null) => void,
 		onTagClick?: (tag: string) => void,
@@ -47,6 +48,7 @@
 		virtual = false,
 		playContext = false,
 		showSlug = false,
+		groupByChannel = false,
 		selectedTrackId: selectedTrackIdProp = null,
 		onSelectTrack,
 		onTagClick,
@@ -245,12 +247,11 @@
 		selected={selectedTrackId === track.id}
 		onPlay={playContext ? playFromList : undefined}
 		canEdit={canEditItem(track)}
-		showSlug={false}
+		showSlug={showSlug && !groupByChannel}
 		{onTagClick}
 		{onMentionClick}
 		{selectedTags}
 	/>
-	{#if showSlug}<ChannelMicroCard slug={track.slug} />{/if}
 	{@render footer?.({track})}
 {/snippet}
 
@@ -275,7 +276,6 @@
 							class={{
 								'virtual-item': true,
 								'track-item': true,
-								'track-with-channel': showSlug,
 								'sticky-active':
 									deckId != null && appState.decks[deckId]?.playlist_track === item.track?.id
 							}}
@@ -321,7 +321,7 @@
 								{@const track = item.track}
 								{@const index = item.index}
 								<li
-									class={{'cv-row': true, 'track-with-channel': showSlug}}
+									class="cv-row"
 									role="option"
 									aria-selected="false"
 									id="track-{track.id}"
@@ -354,8 +354,16 @@
 			})}
 		>
 			{#each tracks as track, index (track.id)}
+				{#if groupByChannel && track.slug && tracks[index - 1]?.slug !== track.slug}
+					<li class="run-head" role="none">
+						<ChannelSource slug={track.slug} />
+					</li>
+				{/if}
 				<li
-					class={{'cv-row': true, 'track-with-channel': showSlug}}
+					class={[
+						'cv-row',
+						groupByChannel && {'in-run': true, 'run-end': tracks[index + 1]?.slug !== track.slug}
+					]}
 					role="option"
 					aria-selected="false"
 					id="track-{track.id}"
@@ -370,6 +378,33 @@
 {/if}
 
 <style>
+	/* groupByChannel: the channel line heads its run, and the run is one box */
+	.run-head {
+		display: flex;
+		padding: 0 0.25rem 0.25rem;
+		&:not(:first-child) {
+			margin-top: 1rem;
+		}
+		@media (hover: hover) and (pointer: fine) {
+			&:hover {
+				background: none;
+			}
+		}
+	}
+
+	.tracks > .in-run:not(.run-head + li) > :global(.track-card) {
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
+	}
+
+	.tracks > .in-run:not(.run-end) {
+		margin-bottom: -1px;
+		> :global(.track-card) {
+			border-end-start-radius: 0;
+			border-end-end-radius: 0;
+		}
+	}
+
 	/* Skip render/layout work for off-screen rows in the non-virtual lists (~1500 rows).
 	   `auto <height>` uses the remembered size once measured, so the scrollbar stays stable;
 	   the fallback matches a real row height. scrollIntoView/keyboard nav still reveal rows.

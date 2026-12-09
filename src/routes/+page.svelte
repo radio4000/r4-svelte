@@ -491,7 +491,13 @@
 			<!-- Holds the height of a full preview, so a short or empty feed moves nothing below -->
 			<div class="feed">
 				{#if latestTracks.length}
-					<Tracklist tracks={latestTracks} showSlug playContext playlistTitle={latestTitle} />
+					<Tracklist
+						tracks={latestTracks}
+						showSlug
+						groupByChannel
+						playContext
+						playlistTitle={latestTitle}
+					/>
 				{:else if latestWaiting || !(latestQuery.isReady || latestQuery.isLoadingError)}
 					{@render rowsSkeleton(LATEST_COUNT)}
 					<p role="status" class="visually-hidden">{m.common_loading()}</p>
@@ -803,11 +809,6 @@
 		> span:last-child {
 			height: 12.5rem;
 		}
-	}
-
-	/* Rows line up with the section headings */
-	section :global(.track-with-channel) {
-		padding-inline: 0;
 	}
 
 	/* Your channel follows the home column, not the window: beside an open deck the column

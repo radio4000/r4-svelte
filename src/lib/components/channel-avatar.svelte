@@ -59,6 +59,13 @@
 		color: var(--gray-11);
 	}
 
+	/* The icon fills the box so its svg is 55% of the avatar, centred at any size */
+	.fallback > :global(.icon) {
+		width: 100%;
+		height: 100%;
+		justify-content: center;
+	}
+
 	.fallback :global(svg) {
 		width: 55%;
 		height: 55%;

@@ -19,6 +19,7 @@
 	import PopoverMenu from './popover-menu.svelte'
 	import Dialog from './dialog.svelte'
 	import LinkEntities from './link-entities.svelte'
+	import ChannelSource from './channel-source.svelte'
 	import {tooltip} from './tooltip-attachment.svelte.js'
 	import * as m from '#lib/paraglide/messages.js'
 	import {isDbId, trackImageUrl} from '#lib/utils.js'
@@ -205,7 +206,10 @@
 	}
 </script>
 
-<article class={{'track-card': true, active, selected: selected && !active}} bind:this={articleEl}>
+<article
+	class={{'track-card': true, active, selected: selected && !active, sourced: showSlug}}
+	bind:this={articleEl}
+>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="card"
@@ -264,15 +268,15 @@
 					/>
 				</p>
 			{/if}
+			{#if showSlug && track.slug}
+				<div class="source"><ChannelSource slug={track.slug} /></div>
+			{/if}
 		</div>
-		{#if (track.slug && track.discogs_url && !appState.embed_mode) || showSlug}
+		{#if track.slug && track.discogs_url && !appState.embed_mode}
 			<div class="meta">
-				{#if track.slug && track.discogs_url && !appState.embed_mode}
-					<a href="{permalink}/discogs" class="btn ghost discogs" title={m.track_meta_discogs()}
-						><Icon icon="radio-on" size={14} /></a
-					>
-				{/if}
-				{#if showSlug}<small>@{track.slug}</small>{/if}
+				<a href="{permalink}/discogs" class="btn ghost discogs" title={m.track_meta_discogs()}
+					><Icon icon="radio-on" size={14} /></a
+				>
 			</div>
 		{/if}
 	</div>
@@ -631,10 +635,35 @@
 		gap: var(--space-1);
 	}
 
-	@container (width < 80ch) {
-		.meta small {
-			display: none;
+	/* Wide rows: the channel takes a fixed column at the end, just before the menu */
+	.sourced {
+		container-type: inline-size;
+	}
+
+	@container (width >= 40rem) {
+		.text {
+			flex: 1;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 12rem;
+			grid-template-rows: auto auto;
+			column-gap: 1rem;
+			align-content: center;
+			> :global(*) {
+				grid-column: 1;
+			}
 		}
+		.text > .source {
+			grid-column: 2;
+			grid-row: 1 / -1;
+			align-self: center;
+			justify-self: end;
+		}
+	}
+
+	.source {
+		display: flex;
+		min-width: 0;
+		margin-inline-start: -2px;
 	}
 
 	article {

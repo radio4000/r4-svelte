@@ -5,7 +5,6 @@
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {eq} from '@tanstack/db'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import * as m from '#lib/paraglide/messages.js'
 
 	const detail = getTrackDetailCtx()
@@ -28,31 +27,11 @@
 {#if relatedTracks.length > 0}
 	<ul class="list">
 		{#each relatedTracks as track (track.id)}
-			<li class="track-with-channel">
-				<TrackCard {track} />
-				<ChannelMicroCard slug={track.slug} />
+			<li>
+				<TrackCard {track} showSlug />
 			</li>
 		{/each}
 	</ul>
 {:else}
 	<p>{m.track_related_empty({appShortName})}</p>
 {/if}
-
-<style>
-	.track-with-channel {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		gap: var(--space-1);
-		padding-inline: 0.5rem;
-	}
-
-	.track-with-channel :global(article) {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.track-with-channel :global(.card) {
-		padding-inline-start: 0;
-	}
-</style>

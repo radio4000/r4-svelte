@@ -12,7 +12,6 @@
 	import ChannelsFilterDialog from '#lib/components/channels-filter-dialog.svelte'
 	import Icon from '#lib/components/icon.svelte'
 	import TrackCard from '#lib/components/track-card.svelte'
-	import ChannelMicroCard from '#lib/components/channel-micro-card.svelte'
 	import {playTrack, setPlaylist, loadDeckView} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {getFeaturedSuggestions} from '#lib/featured-suggestions.svelte.js'
@@ -219,9 +218,10 @@
 				</header>
 				<ul class="list">
 					{#each tracks as track, index (track.id)}
-						<li class="track-with-channel">
+						<li>
 							<TrackCard
 								{track}
+								showSlug
 								{index}
 								onPlay={(trackId) => {
 									const ids = tracks.map((t) => t.id)
@@ -233,7 +233,6 @@
 								onTagClick={toggleTag}
 								{selectedTags}
 							/>
-							<ChannelMicroCard slug={track.slug} />
 						</li>
 					{/each}
 				</ul>
@@ -287,23 +286,6 @@
 
 	article > :global(.filter-chips) {
 		margin: var(--space-2) 0.5rem 0.5rem;
-	}
-
-	.track-with-channel {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		gap: var(--space-1);
-		padding-inline: 0.5rem;
-	}
-
-	.track-with-channel :global(article) {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.track-with-channel :global(.card) {
-		padding-inline-start: 0;
 	}
 
 	article {
