@@ -7,6 +7,7 @@
 	import KeyboardShortcuts from '#lib/components/keyboard-shortcuts.svelte'
 	import DeckStrip from '#lib/components/deck-strip.svelte'
 	import DeckCompactBar from '#lib/components/deck-compact-bar.svelte'
+	import DeckCrossfader from '#lib/components/deck-crossfader.svelte'
 	import LayoutHeader from '#lib/components/layout-header.svelte'
 	import LiveChat from '#lib/components/live-chat.svelte'
 	import R4Loading from '#lib/components/r4-loading.svelte'
@@ -333,6 +334,7 @@
 							</div>
 						{/each}
 					</section>
+					<DeckCrossfader />
 				</div>
 
 				{#if chatPanelVisible}

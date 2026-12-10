@@ -1,6 +1,6 @@
 <script>
 	import {appState} from '#lib/app-state.svelte.js'
-	import {getMediaPlayer} from '#lib/api.js'
+	import {getMediaPlayer, setDeckVolume} from '#lib/api.js'
 	import {getBroadcastingChannelId, notifyBroadcastState} from '#lib/broadcast.js'
 	import {tooltip} from '#lib/components/tooltip-attachment.svelte.js'
 	import * as m from '#lib/paraglide/messages.js'
@@ -38,20 +38,7 @@
 		step="0.01"
 		value={deck?.volume ?? 1}
 		style="--range-fill: {((deck?.volume ?? 1) * 100).toFixed(1)}%"
-		oninput={(e) => {
-			const val = Number(e.currentTarget.value)
-			if (deck) deck.volume = val
-			const mediaElement = getMediaPlayer(deckId)
-			if (mediaElement) {
-				mediaElement.volume = val
-				// Unmute if volume is raised and the mute was only technical (not user-explicit)
-				if (val > 0 && mediaElement.muted && !deck?.muted) {
-					mediaElement.muted = false
-				}
-			}
-			const broadcastingChannelId = getBroadcastingChannelId()
-			if (broadcastingChannelId) notifyBroadcastState(broadcastingChannelId)
-		}}
+		oninput={(e) => setDeckVolume(deckId, Number(e.currentTarget.value))}
 		class="range"
 		data-muted={deck?.muted || deck?.volume === 0 || null}
 	/>
