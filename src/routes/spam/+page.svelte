@@ -37,15 +37,20 @@
 	}
 
 	async function fetchTracksForSlugs(slugs) {
+		// ~100 batches: one after another took 10s+, and channels that only score on their
+		// tracks were missing until then. Six at a time.
 		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ ([])
-		for (const slugBatch of chunk(slugs, TRACK_SLUG_BATCH_SIZE)) {
-			const {data, error} = await sdk.supabase
-				.from('channel_tracks')
-				.select('*')
-				.in('slug', slugBatch)
-			if (error) throw error
-			const trackRows = /** @type {Array<import('#lib/types.js').Track>} */ (data ?? [])
-			tracks.push(...trackRows)
+		const batches = chunk(slugs, TRACK_SLUG_BATCH_SIZE)
+		for (const group of chunk(batches, 6)) {
+			const results = await Promise.all(
+				group.map((slugBatch) =>
+					sdk.supabase.from('channel_tracks').select('*').in('slug', slugBatch)
+				)
+			)
+			for (const {data, error} of results) {
+				if (error) throw error
+				tracks.push(.../** @type {Array<import('#lib/types.js').Track>} */ (data ?? []))
+			}
 		}
 		return tracks.map(normalizeTrackMedia)
 	}
@@ -108,6 +113,10 @@
 		staleTime: 5 * 60 * 1000,
 		placeholderData: keepPreviousData
 	}))
+
+	// Most spam only shows once its tracks are in: say so while they load or if they fail.
+	const tracksLoading = $derived(slugs.length > 0 && tracksQuery.isPending)
+	const tracksError = $derived(tracksQuery.error?.message ?? null)
 
 	const tracksBySlug = $derived.by(() => {
 		/** @type {Record<string, Array<import('#lib/types.js').Track>>} */
@@ -390,7 +399,12 @@
 {:else if loading}
 	<p class="status">Loading channels…</p>
 {:else if view === 'review'}
-	{#if undecided.length === 0}
+	{#if tracksError}
+		<p class="status error" role="alert">Could not load tracks: {tracksError}</p>
+	{:else if tracksLoading}
+		<p class="status">Loading tracks…</p>
+	{/if}
+	{#if undecided.length === 0 && !tracksLoading}
 		<p class="status">Nothing to review. All clean!</p>
 	{:else}
 		<ul class="list rows review" bind:this={reviewList}>
