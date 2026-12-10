@@ -32,7 +32,7 @@ export async function fetchQuarantined() {
 	// Not in the sdk's types until it ships with supabase#60.
 	const {data, error} = await sdk.supabase.rpc(/** @type {any} */ ('quarantined_accounts'))
 	if (error) throw error
-	return /** @type {Array<{user_id: string, channel_slugs: string[], purge_at: string | null}>} */ (
+	return /** @type {Array<{user_id: string, channel_slugs: string[], quarantined_at: string, purge_at: string}>} */ (
 		data ?? []
 	)
 }

@@ -120,20 +120,62 @@
 		return map
 	})
 
+	function analyze(ch, tracks = (ch.slug && tracksBySlug[ch.slug]) || []) {
+		return {...ch, tracks, analysis: analyzeChannel(ch, tracks)}
+	}
+
 	// Channels with strong spam signals, sorted by confidence (highest first).
 	const analyzedCandidates = $derived(
 		allChannels
-			.map((ch) => {
-				const tracks = (ch.slug && tracksBySlug[ch.slug]) || []
-				return {
-					...ch,
-					tracks,
-					analysis: analyzeChannel(ch, tracks)
-				}
-			})
+			.map((ch) => analyze(ch))
 			.filter((ch) => ch.analysis.confidence >= MIN_CONFIDENCE)
 			.sort((a, b) => b.analysis.confidence - a.analysis.confidence)
 	)
+
+	// Quarantined channels the review didn't load (older and bigger ones), with their tracks.
+	const extraSlugs = $derived(
+		[...quarantinedSlugs].filter((s) => !channelsQuery.data?.some((ch) => ch.slug === s)).sort()
+	)
+	const extraQuery = createQuery(() => ({
+		queryKey: ['spam-angel', 'quarantined-channels', extraSlugs],
+		queryFn: async () => {
+			const {data, error} = await sdk.supabase
+				.from('channels_with_tracks')
+				.select('*')
+				.in('slug', extraSlugs)
+			if (error) throw error
+			const tracks = await fetchTracksForSlugs(extraSlugs)
+			return (data ?? []).map((ch) =>
+				analyze(
+					ch,
+					tracks.filter((t) => t.slug === ch.slug)
+				)
+			)
+		},
+		enabled: isAdmin && channelsQuery.isSuccess && extraSlugs.length > 0,
+		placeholderData: keepPreviousData
+	}))
+
+	// One card per quarantined channel, scored like the review, with its account's dates.
+	const quarantinedChannels = $derived.by(() => {
+		const bySlug = new Map(
+			[...(channelsQuery.data ?? []).map((ch) => analyze(ch)), ...(extraQuery.data ?? [])].map(
+				(ch) => [ch.slug, ch]
+			)
+		)
+		return quarantined.flatMap((account) =>
+			account.channel_slugs.map((s) => ({slug: s, account, channel: bySlug.get(s)}))
+		)
+	})
+
+	/** Days since quarantine, and days left until the account is deleted. */
+	function purgeProgress(account) {
+		const from = Date.parse(account.quarantined_at)
+		const to = Date.parse(account.purge_at)
+		const total = Math.round((to - from) / 864e5)
+		const left = Math.max(0, Math.ceil((to - Date.now()) / 864e5))
+		return {total, left, done: total - left, purgeAt: account.purge_at}
+	}
 
 	// Channels you looked at and kept, in this browser only. Older versions also stored
 	// `spam: true`, before quarantine: those channels come back to the review.
@@ -397,73 +439,13 @@
 	{:else}
 		<ul class="list rows review" bind:this={reviewList}>
 			{#each undecided as channel, i (channel.id)}
-				{@const ev = channel.analysis.evidence}
-				{@const isExpanded = expanded.has(channel.id)}
-				{@const description = channel.description ?? ''}
-				{@const hasMore = description.length > 150 || channel.tracks.length > 0}
 				<li
 					class="row"
 					data-focused={i === focusedIndex}
 					data-confidence={confidenceLevel(channel.analysis.confidence)}
 					onclick={() => (requestedFocusedIndex = i)}
 				>
-					<a class="avatar" href="/{channel.slug}" tabindex="-1">
-						<ChannelAvatar id={channel.image} alt={channel.name} size={40} />
-					</a>
-					<div class="body">
-						<p class="title">
-							<a href="/{channel.slug}">{channel.name}</a>
-							<small>@{channel.slug} · {formatDate(channel.created_at)}</small>
-						</p>
-						<p class="signals" aria-label="Spam signals">
-							{#if ev.trackSignals.length > 0}
-								<span><b>tracks</b> {ev.trackSignals.slice(0, 3).join(', ')}</span>
-							{/if}
-							{#if ev.keywords.length > 0}
-								<span
-									><b>words</b>
-									{ev.keywords.slice(0, 4).join(', ')}{ev.keywords.length > 4 ? '…' : ''}</span
-								>
-							{/if}
-							{#if ev.phrases.length > 0}
-								<span><b>phrase</b> “{ev.phrases[0]}”</span>
-							{/if}
-							{#if ev.locations.length > 0}
-								<span><b>place</b> {ev.locations.join(', ')}</span>
-							{/if}
-							{#if ev.musicTerms.length > 0}
-								<span class="music"><b>music</b> {ev.musicTerms.join(', ')}</span>
-							{/if}
-						</p>
-						{#if description}
-							<p class="description" class:clamped={!isExpanded}>{description}</p>
-						{/if}
-						{#if isExpanded && channel.tracks.length > 0}
-							<ol class="tracks">
-								{#each channel.tracks as track (track.id)}
-									<li>
-										<a href={track.url} rel="nofollow ugc noopener" target="_blank">
-											{track.title || track.url}
-										</a>
-									</li>
-								{/each}
-							</ol>
-						{/if}
-						{#if hasMore}
-							<button type="button" class="more" onclick={() => toggleExpand(channel.id)}>
-								{isExpanded
-									? 'Less'
-									: channel.tracks.length === 1
-										? 'Show 1 track'
-										: channel.tracks.length
-											? `Show ${channel.tracks.length} tracks`
-											: 'More'}
-							</button>
-						{/if}
-					</div>
-					<span class="score" title="Spam confidence"
-						>{Math.round(channel.analysis.confidence * 100)}%</span
-					>
+					{@render card(channel, null)}
 					<menu class="actions">
 						{#if isAdmin}
 							<button
@@ -490,25 +472,25 @@
 		<p class="status">No quarantined accounts.</p>
 	{:else}
 		<ul class="list rows">
-			{#each quarantined as account (account.user_id)}
-				{@const slug = account.channel_slugs[0]}
-				<li class="row">
-					<div class="body">
-						<p class="title">
-							{#each account.channel_slugs as channelSlug (channelSlug)}
-								<a href="/{channelSlug}">@{channelSlug}</a>
-							{/each}
-						</p>
-						{#if account.purge_at}
-							<small>Deleted on {account.purge_at.slice(0, 10)}</small>
-						{/if}
-					</div>
+			{#each quarantinedChannels as { slug, account, channel } (slug)}
+				{@const purge = purgeProgress(account)}
+				<li class="row" data-confidence={channel && confidenceLevel(channel.analysis.confidence)}>
+					{#if channel}
+						{@render card(channel, purge)}
+					{:else}
+						<span></span>
+						<div class="body">
+							<p class="title"><a href="/{slug}">@{slug}</a></p>
+							{@render purgeBar(purge)}
+						</div>
+						<span></span>
+					{/if}
 					<menu class="actions">
 						<button
 							type="button"
 							title="Restore the account and its channels"
 							onclick={() => release(slug)}
-							disabled={!slug || busy.has(slug)}>Release</button
+							disabled={busy.has(slug)}>Release</button
 						>
 					</menu>
 				</li>
@@ -539,6 +521,78 @@
 		{/each}
 	</ul>
 {/if}
+
+{#snippet purgeBar(purge)}
+	<p class="purge">
+		<progress value={purge.done} max={purge.total}></progress>
+		<small>{purge.left} days left · deleted on {purge.purgeAt.slice(0, 10)}</small>
+	</p>
+{/snippet}
+
+<!-- A channel's review card, without its actions: the review and the quarantined share it -->
+{#snippet card(channel, purge)}
+	{@const ev = channel.analysis.evidence}
+	{@const isExpanded = expanded.has(channel.id)}
+	{@const description = channel.description ?? ''}
+	{@const hasMore = description.length > 150 || channel.tracks.length > 0}
+	<a class="avatar" href="/{channel.slug}" tabindex="-1">
+		<ChannelAvatar id={channel.image} alt={channel.name} size={40} />
+	</a>
+	<div class="body">
+		<p class="title">
+			<a href="/{channel.slug}">{channel.name}</a>
+			<small>@{channel.slug} · {formatDate(channel.created_at)}</small>
+		</p>
+		<p class="signals" aria-label="Spam signals">
+			{#if ev.trackSignals.length > 0}
+				<span><b>tracks</b> {ev.trackSignals.slice(0, 3).join(', ')}</span>
+			{/if}
+			{#if ev.keywords.length > 0}
+				<span
+					><b>words</b>
+					{ev.keywords.slice(0, 4).join(', ')}{ev.keywords.length > 4 ? '…' : ''}</span
+				>
+			{/if}
+			{#if ev.phrases.length > 0}
+				<span><b>phrase</b> “{ev.phrases[0]}”</span>
+			{/if}
+			{#if ev.locations.length > 0}
+				<span><b>place</b> {ev.locations.join(', ')}</span>
+			{/if}
+			{#if ev.musicTerms.length > 0}
+				<span class="music"><b>music</b> {ev.musicTerms.join(', ')}</span>
+			{/if}
+		</p>
+		{#if description}
+			<p class="description" class:clamped={!isExpanded}>{description}</p>
+		{/if}
+		{#if isExpanded && channel.tracks.length > 0}
+			<ol class="tracks">
+				{#each channel.tracks as track (track.id)}
+					<li>
+						<a href={track.url} rel="nofollow ugc noopener" target="_blank">
+							{track.title || track.url}
+						</a>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+		{#if hasMore}
+			<button type="button" class="more" onclick={() => toggleExpand(channel.id)}>
+				{isExpanded
+					? 'Less'
+					: channel.tracks.length === 1
+						? 'Show 1 track'
+						: channel.tracks.length
+							? `Show ${channel.tracks.length} tracks`
+							: 'More'}
+			</button>
+			{#if purge}{@render purgeBar(purge)}{/if}
+		{/if}
+	</div>
+	<span class="score" title="Spam confidence">{Math.round(channel.analysis.confidence * 100)}%</span
+	>
+{/snippet}
 
 <style>
 	/* Full width, like History: the controls line up with the rows below */
@@ -679,6 +733,19 @@
 	}
 
 	/* Why it scored: label and values, one muted line that wraps */
+	.purge {
+		display: flex;
+		align-items: center;
+		gap: 1ch;
+		margin: 0;
+		color: var(--gray-11);
+
+		progress {
+			flex: 0 1 8rem;
+			min-width: 4rem;
+		}
+	}
+
 	.signals {
 		display: flex;
 		flex-wrap: wrap;
