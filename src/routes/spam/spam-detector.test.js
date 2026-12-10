@@ -60,6 +60,21 @@ describe('analyzeChannel structural track signals', () => {
 		)
 	})
 
+	test('radio streams, podcast feeds and media files are music urls', () => {
+		const channel = {name: 'LBI Radio', description: '', created_at: '2024-01-01'}
+		const urls = [
+			'https://live.lbiradio.com/listen/station_1/1',
+			'https://stream.zeno.fm/qthfmnbcdxquv',
+			'https://feeds.buzzsprout.com/1770939.rss',
+			'https://example.org/online/set.mp4'
+		]
+		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ (
+			urls.map((url, i) => ({id: `t${i}`, title: 'Live', url}))
+		)
+
+		expect(analyzeChannel(channel, tracks).evidence.trackSignals).toEqual([])
+	})
+
 	test('a youtube url pasted as discogs_url is not spam', () => {
 		const channel = {name: 'Popi', description: '', created_at: '2024-01-01'}
 		const url = 'https://youtu.be/abc'

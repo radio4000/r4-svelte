@@ -1,4 +1,5 @@
 /* eslint-disable e18e/prefer-static-regex */
+import {parseUrl} from 'media-now'
 import {businessPartners, spamDomains, spamKeywords, suspiciousPhrases} from './spam-words'
 
 // Domains/providers that indicate a track actually points at music, not a marketing site
@@ -6,9 +7,27 @@ const musicProviderPattern =
 	/(youtube\.com|youtu\.be|soundcloud\.com|bandcamp\.com|mixcloud\.com|vimeo\.com|spotify\.com|discogs\.com|dailymotion\.com|archive\.org)/i
 const audioFileExtensionPattern = /\.(mp3|wav|flac|ogg|m4a|aac)(\?|$)/i
 
+// Radio streams and podcast feeds: a stream/live/feed host (stream.zeno.fm, feeds.buzzsprout.com),
+// an Icecast/Shoutcast path (/listen/…, /stream, /live, /;), or a playlist or feed file.
+const streamHostPattern =
+	/^(stream|streams|live|listen|radio|icecast|shoutcast|feeds?|audio)\d*[.-]/i
+const streamPathPattern =
+	/(^\/(listen|stream|live|online|radio|;)(\/|$|\.|;))|\.(m3u8?|pls|rss|xspf)(\?|$)/i
+
+function isStreamUrl(url) {
+	try {
+		const {hostname, pathname} = new URL(url)
+		return streamHostPattern.test(hostname) || streamPathPattern.test(pathname)
+	} catch {
+		return false
+	}
+}
+
+/** Music: what the player can play (media-now parses it, a file included), or a stream or feed. */
 function isMusicUrl(url) {
 	if (!url) return true // no url, nothing to flag
-	return musicProviderPattern.test(url) || audioFileExtensionPattern.test(url)
+	if (musicProviderPattern.test(url) || audioFileExtensionPattern.test(url)) return true
+	return !!parseUrl(url) || isStreamUrl(url)
 }
 
 function hostnameOf(url) {
