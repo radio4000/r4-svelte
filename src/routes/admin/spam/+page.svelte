@@ -12,8 +12,9 @@
 	import {spamDecisionsCollection} from '#lib/collections/spam-decisions.js'
 	import {createQuery, keepPreviousData} from '@tanstack/svelte-query'
 	import {normalizeTrackMedia} from '#lib/collections/tracks.js'
-	import {appState} from '#lib/app-state.svelte.js'
-	import AdminCodeDialog from './admin-code-dialog.svelte'
+	import AdminCodeDialog from '#lib/components/admin-code-dialog.svelte'
+	import {isAdmin as checkAdmin, moderate as moderateSlug} from '#lib/moderation.js'
+	import {quarantinedQueryKey, fetchQuarantined} from '#lib/moderation.js'
 	import {splitReview} from './review.js'
 
 	// Review small channels, and bigger ones whose account is young: bots now add more than
@@ -23,10 +24,8 @@
 	const MIN_CONFIDENCE = 0.5
 	const TRACK_SLUG_BATCH_SIZE = 25
 
-	// Admins have "admin": true in app_metadata, set by the database owners, and the
-	// database checks it again (radio4000/supabase docs/moderation.md). Everyone can
-	// review; only admins quarantine and see the quarantined accounts.
-	const isAdmin = $derived(appState.user?.app_metadata?.admin === true)
+	// Everyone can review; only admins quarantine and see the quarantined accounts.
+	const isAdmin = $derived(checkAdmin())
 
 	function chunk(values, size) {
 		const chunks = []
@@ -73,15 +72,8 @@
 	// The quarantined accounts, from the database: whoever quarantined them, here, in r4.el
 	// or in the SQL editor. Admins still see their channels, so they leave the review.
 	const quarantinedQuery = createQuery(() => ({
-		queryKey: ['spam-angel', 'quarantined'],
-		queryFn: async () => {
-			// Not in the sdk's types until it ships with supabase#60.
-			const {data, error} = await sdk.supabase.rpc(/** @type {any} */ ('quarantined_accounts'))
-			if (error) throw error
-			return /** @type {Array<{user_id: string, channel_slugs: string[], purge_at: string | null}>} */ (
-				data ?? []
-			)
-		},
+		queryKey: quarantinedQueryKey,
+		queryFn: fetchQuarantined,
 		enabled: isAdmin
 	}))
 
@@ -207,12 +199,8 @@
 	async function moderate(name, slug) {
 		busy.add(slug)
 		actionError = null
-		let {error} = await sdk.supabase.rpc(name, {channel_slug: slug})
-		// The database needs a recent code from the admin's authenticator app: ask, then retry.
-		if (error?.message === 'admin code needed' && (await codeDialog?.ask())) {
-			;({error} = await sdk.supabase.rpc(name, {channel_slug: slug}))
-		}
-		if (error) actionError = `@${slug}: ${error.message}`
+		const error = await moderateSlug(name, slug, () => codeDialog?.ask())
+		if (error) actionError = `@${slug}: ${error}`
 		await quarantinedQuery.refetch()
 		busy.delete(slug)
 		return !error
@@ -311,7 +299,7 @@
 
 <article class="focused spam-head">
 	<header>
-		<BackLink href={resolve('/menu')} />
+		<BackLink href={resolve('/admin')} />
 		<h1>Spam angel</h1>
 	</header>
 

@@ -25,6 +25,9 @@
 	import {watchPresence, unwatchPresence} from '#lib/presence.svelte.js'
 	import {pickRouteChannel, updateStableChannelId} from '#lib/channel-route.js'
 	import type {Channel} from '#lib/types.js'
+	import {createQuery} from '@tanstack/svelte-query'
+	import AdminCodeDialog from '#lib/components/admin-code-dialog.svelte'
+	import {isAdmin, moderate, quarantinedQueryKey, fetchQuarantined} from '#lib/moderation.js'
 
 	// --- Props & route params ---
 
@@ -147,6 +150,29 @@
 
 	let isChannelLive = $derived(Boolean(channelBroadcastQuery.data))
 	let canEdit = $derived(canEditChannel(channel?.id))
+
+	// Admins quarantine or release the channel's account; the database checks it again.
+	const admin = $derived(isAdmin())
+	const quarantinedQuery = createQuery(() => ({
+		queryKey: quarantinedQueryKey,
+		queryFn: fetchQuarantined,
+		enabled: admin
+	}))
+	const isQuarantined = $derived(
+		!!quarantinedQuery.data?.some((account) => account.channel_slugs.includes(slug))
+	)
+	let codeDialog = $state<AdminCodeDialog>()
+	async function toggleQuarantine() {
+		if (
+			!isQuarantined &&
+			!confirm(`Quarantine @${slug}? The account is deleted in 30 days unless released.`)
+		)
+			return
+		const name = isQuarantined ? 'release_user_by_channel_slug' : 'quarantine_user_by_channel_slug'
+		const error = await moderate(name, slug, () => codeDialog?.ask())
+		if (error) alert(`@${slug}: ${error}`)
+		await quarantinedQuery.refetch()
+	}
 	let anyChannelAutoDecks = $derived(findAutoDecksForChannel(appState.decks, channel?.slug))
 	let channelListeningDeck = $derived(
 		findListeningDeck(appState.decks, appState.active_deck_id, channel?.id)
@@ -327,6 +353,12 @@
 								<Icon icon="share" />
 								{m.share_native()}
 							</button>
+							{#if admin && quarantinedQuery.isSuccess}
+								<button type="button" onclick={toggleQuarantine}>
+									<Icon icon="eye-close" />
+									{isQuarantined ? 'Unquarantine' : 'Quarantine'}
+								</button>
+							{/if}
 							{#if canEdit}
 								<!-- 3. Owner pages -->
 								<hr />
@@ -398,6 +430,8 @@
 		{/if}
 	</main>
 </div>
+
+{#if admin}<AdminCodeDialog bind:this={codeDialog} />{/if}
 
 <style>
 	.channel-layout {
