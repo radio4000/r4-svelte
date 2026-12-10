@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest'
-import {deckHistoryChannels, historySearch} from './deck'
+import {crossfadeGains, deckHistoryChannels, historySearch} from './deck'
 import type {Deck} from '#lib/types.js'
 describe('deckHistoryChannels', () => {
 	const deck = (extra: Partial<Deck>) => ({playlist_tracks: [], ...extra}) as unknown as Deck
@@ -31,5 +31,17 @@ describe('historySearch', () => {
 	test('one channel param per slug', () => {
 		expect(historySearch([])).toBe('')
 		expect(historySearch(['a', 'b c'])).toBe('?channel=a&channel=b+c')
+	})
+})
+
+describe('crossfadeGains', () => {
+	test('two decks: A at 0, B at 1, equal power in the middle', () => {
+		expect(crossfadeGains(2, 0)).toEqual([1, 0])
+		expect(crossfadeGains(2, 1)).toEqual([0, 1])
+		expect(crossfadeGains(2, 0.5)).toEqual([0.71, 0.71])
+	})
+	test('three decks: only neighbours overlap', () => {
+		expect(crossfadeGains(3, 1)).toEqual([0, 1, 0])
+		expect(crossfadeGains(3, 1.5)).toEqual([0, 0.71, 0.71])
 	})
 })

@@ -158,3 +158,12 @@ export function historySearch(channels: string[]): string {
 	const query = params.toString()
 	return query ? `?${query}` : ''
 }
+
+/** Cross-fader gains for `count` decks in a row, `position` 0…count-1: each deck is full at its own
+ *  stop and fades out by its neighbour's, with an equal-power curve (cos/sin) so the middle doesn't dip. */
+export function crossfadeGains(count: number, position: number): number[] {
+	return Array.from({length: count}, (_, i) => {
+		const distance = Math.min(1, Math.abs(position - i))
+		return Math.round(Math.cos((distance * Math.PI) / 2) * 100) / 100
+	})
+}
