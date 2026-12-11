@@ -1,4 +1,5 @@
 /* eslint-disable e18e/prefer-static-regex */
+import {parseUrl} from 'media-now'
 import {businessPartners, spamDomains, spamKeywords, suspiciousPhrases} from './spam-words'
 
 // Domains/providers that indicate a track actually points at music, not a marketing site
@@ -6,9 +7,23 @@ const musicProviderPattern =
 	/(youtube\.com|youtu\.be|soundcloud\.com|bandcamp\.com|mixcloud\.com|vimeo\.com|spotify\.com|discogs\.com|dailymotion\.com|archive\.org)/i
 const audioFileExtensionPattern = /\.(mp3|wav|flac|ogg|m4a|aac)(\?|$)/i
 
+// Radio streams and podcast feeds: a stream/live/feed host (stream.zeno.fm, feeds.buzzsprout.com).
+const streamHostPattern =
+	/^(stream|streams|live|listen|radio|icecast|shoutcast|feeds?|audio)\d*[.-]/i
+
+function isStreamUrl(url) {
+	try {
+		return streamHostPattern.test(new URL(url).hostname)
+	} catch {
+		return false
+	}
+}
+
+/** Music: what the player can play (media-now parses it, a file included), or a stream or feed. */
 function isMusicUrl(url) {
 	if (!url) return true // no url, nothing to flag
-	return musicProviderPattern.test(url) || audioFileExtensionPattern.test(url)
+	if (musicProviderPattern.test(url) || audioFileExtensionPattern.test(url)) return true
+	return !!parseUrl(url) || isStreamUrl(url)
 }
 
 function hostnameOf(url) {
@@ -73,6 +88,13 @@ const musicTerms = [
 	'remix'
 ]
 
+const escapeRegex = (s) => s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const wordPattern = (word) => new RegExp(`\\b${escapeRegex(word)}\\b`)
+const spamTextPattern = new RegExp(
+	`\\b(${[...spamKeywords, ...suspiciousPhrases].map(escapeRegex).join('|')})\\b`,
+	'gi'
+)
+
 /**
  * Analyze a channel for spam indicators
  * @param {{name?: string | null, slug?: string | null, description?: string | null, created_at?: string | null}} channel
@@ -100,8 +122,7 @@ export function analyzeChannel(channel, tracks = []) {
 
 	// Check for music terms (counter-evidence) — word boundaries to avoid "rap" in "photography" etc.
 	const foundMusicTerms = musicTerms.filter((term) => {
-		const escaped = term.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-		return new RegExp(`\\b${escaped}\\b`).test(text)
+		return wordPattern(term).test(text)
 	})
 	evidence.musicTerms = foundMusicTerms
 	const musicTermBonus = Math.min(foundMusicTerms.length * 4, 8)
@@ -111,7 +132,7 @@ export function analyzeChannel(channel, tracks = []) {
 		const lowerKeyword = keyword.toLowerCase()
 		// Use word boundaries for short words to avoid partial matches
 		if (lowerKeyword.length <= 3) {
-			return new RegExp(`\\b${lowerKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text)
+			return wordPattern(lowerKeyword).test(text)
 		}
 		return text.includes(lowerKeyword)
 	})
@@ -150,11 +171,8 @@ export function analyzeChannel(channel, tracks = []) {
 	}
 
 	// Check for location-based service spam - use word boundaries
-	const matchedDomains = spamDomains.filter((domain) => {
-		const lowerDomain = domain.toLowerCase()
-		// Use word boundaries to avoid partial matches
-		return new RegExp(`\\b${lowerDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text)
-	})
+	// Use word boundaries to avoid partial matches
+	const matchedDomains = spamDomains.filter((domain) => wordPattern(domain).test(text))
 	evidence.locations = matchedDomains
 
 	if (matchedDomains.length > 0) {
@@ -378,12 +396,9 @@ export function analyzeChannel(channel, tracks = []) {
 			evidence.trackSignals.push(...offendingDomains.slice(0, 3))
 		}
 
+		// A music url pasted in both fields is a slip, not spam.
 		const discogsMatchTracks = tracks.filter(
-			(track) =>
-				track.url &&
-				track.discogs_url &&
-				track.url === track.discogs_url &&
-				!/discogs\.com/i.test(track.url)
+			(track) => track.url && track.url === track.discogs_url && !isMusicUrl(track.url)
 		)
 		if (discogsMatchTracks.length > 0) {
 			structuralScore += 10
@@ -391,11 +406,30 @@ export function analyzeChannel(channel, tracks = []) {
 			reasons.push(`Track url equals discogs_url (${discogsMatchTracks.length})`)
 		}
 
-		const longDescriptionTracks = tracks.filter((track) => (track.description?.length ?? 0) > 300)
+		// Long descriptions on music links are copied liner notes; on other links, ad copy.
+		const longDescriptionTracks = tracks.filter(
+			(track) => (track.description?.length ?? 0) > 300 && !isMusicUrl(track.url)
+		)
 		if (longDescriptionTracks.length > 0) {
 			structuralScore += Math.min(longDescriptionTracks.length, 3) * 4
 			evidence.trackSignals.push(`${longDescriptionTracks.length} track(s) with long description`)
 			reasons.push(`Long track descriptions (${longDescriptionTracks.length})`)
+		}
+
+		// Bots now add dozens of tracks, often music links (their own soundcloud) titled
+		// like ads. Score the share of tracks whose title or description has spam words, when
+		// they use 2+ distinct ones: one word everywhere is a pasted sign-off, not ads.
+		const promoWords = new Set()
+		const promoTracks = tracks.filter((track) => {
+			const words = `${track.title ?? ''} ${track.description ?? ''}`.match(spamTextPattern)
+			for (const word of words ?? []) promoWords.add(word.toLowerCase())
+			return !!words
+		})
+		const promoFraction = promoTracks.length / trackCountTotal
+		if (promoWords.size >= 2 && promoTracks.length >= 3 && promoFraction >= 0.2) {
+			structuralScore += 6 + promoFraction * 10
+			evidence.trackSignals.push(`${promoTracks.length}/${trackCountTotal} promo tracks`)
+			reasons.push(`Spam words in tracks (${promoTracks.length}/${trackCountTotal})`)
 		}
 	}
 

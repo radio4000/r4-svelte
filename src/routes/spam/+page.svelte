@@ -16,7 +16,10 @@
 	import AdminCodeDialog from './admin-code-dialog.svelte'
 	import {splitReview} from './review.js'
 
+	// Review small channels, and bigger ones whose account is young: bots now add more than
+	// a handful of tracks. Old big channels stay out, their tracks would be too many to load.
 	const MAX_TRACK_COUNT = 10
+	const YOUNG_ACCOUNT_DAYS = 730
 	const MIN_CONFIDENCE = 0.5
 	const TRACK_SLUG_BATCH_SIZE = 25
 
@@ -34,26 +37,32 @@
 	}
 
 	async function fetchTracksForSlugs(slugs) {
+		// ~100 batches: one after another took 10s+, and channels that only score on their
+		// tracks were missing until then. Six at a time.
 		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ ([])
-		for (const slugBatch of chunk(slugs, TRACK_SLUG_BATCH_SIZE)) {
-			const {data, error} = await sdk.supabase
-				.from('channel_tracks')
-				.select('*')
-				.in('slug', slugBatch)
-			if (error) throw error
-			const trackRows = /** @type {Array<import('#lib/types.js').Track>} */ (data ?? [])
-			tracks.push(...trackRows)
+		const batches = chunk(slugs, TRACK_SLUG_BATCH_SIZE)
+		for (const group of chunk(batches, 6)) {
+			const results = await Promise.all(
+				group.map((slugBatch) =>
+					sdk.supabase.from('channel_tracks').select('*').in('slug', slugBatch)
+				)
+			)
+			for (const {data, error} of results) {
+				if (error) throw error
+				tracks.push(.../** @type {Array<import('#lib/types.js').Track>} */ (data ?? []))
+			}
 		}
 		return tracks.map(normalizeTrackMedia)
 	}
 
 	const channelsQuery = createQuery(() => ({
-		queryKey: ['spam-angel', 'channels', MAX_TRACK_COUNT],
+		queryKey: ['spam-angel', 'channels', MAX_TRACK_COUNT, YOUNG_ACCOUNT_DAYS],
 		queryFn: async () => {
+			const since = new Date(Date.now() - YOUNG_ACCOUNT_DAYS * 864e5).toISOString()
 			const {data, error} = await sdk.supabase
 				.from('channels_with_tracks')
 				.select('*')
-				.lt('track_count', MAX_TRACK_COUNT)
+				.or(`track_count.lt.${MAX_TRACK_COUNT},created_at.gte.${since}`)
 				.order('created_at', {ascending: false})
 			if (error) throw error
 			return data ?? []
@@ -104,6 +113,10 @@
 		staleTime: 5 * 60 * 1000,
 		placeholderData: keepPreviousData
 	}))
+
+	// Most spam only shows once its tracks are in: say so while they load or if they fail.
+	const tracksLoading = $derived(slugs.length > 0 && tracksQuery.isPending)
+	const tracksError = $derived(tracksQuery.error?.message ?? null)
 
 	const tracksBySlug = $derived.by(() => {
 		/** @type {Record<string, Array<import('#lib/types.js').Track>>} */
@@ -303,7 +316,8 @@
 	</header>
 
 	<p class="note">
-		New channels with fewer than {MAX_TRACK_COUNT} tracks that look like spam.
+		Channels with fewer than {MAX_TRACK_COUNT} tracks, or created in the last two years, that look like
+		spam.
 		{#if isAdmin}
 			Quarantine hides the account and deletes it after 30 days, unless released.
 		{:else}
@@ -385,7 +399,12 @@
 {:else if loading}
 	<p class="status">Loading channels…</p>
 {:else if view === 'review'}
-	{#if undecided.length === 0}
+	{#if tracksError}
+		<p class="status error" role="alert">Could not load tracks: {tracksError}</p>
+	{:else if tracksLoading}
+		<p class="status">Loading tracks…</p>
+	{/if}
+	{#if undecided.length === 0 && !tracksLoading}
 		<p class="status">Nothing to review. All clean!</p>
 	{:else}
 		<ul class="list rows review" bind:this={reviewList}>
