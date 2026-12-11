@@ -12,8 +12,8 @@
 	import {spamDecisionsCollection} from '#lib/collections/spam-decisions.js'
 	import {createQuery, keepPreviousData} from '@tanstack/svelte-query'
 	import {normalizeTrackMedia} from '#lib/collections/tracks.js'
-	import {appState} from '#lib/app-state.svelte.js'
-	import AdminCodeDialog from './admin-code-dialog.svelte'
+	import AdminCodeDialog from '#lib/components/admin-code-dialog.svelte'
+	import {isAdmin, moderate, quarantinedQueryKey, fetchQuarantined} from '#lib/moderation.js'
 	import {splitReview} from './review.js'
 
 	// Review small channels, and bigger ones whose account is young: bots now add more than
@@ -22,11 +22,6 @@
 	const YOUNG_ACCOUNT_DAYS = 730
 	const MIN_CONFIDENCE = 0.5
 	const TRACK_SLUG_BATCH_SIZE = 25
-
-	// Admins have "admin": true in app_metadata, set by the database owners, and the
-	// database checks it again (radio4000/supabase docs/moderation.md). Everyone can
-	// review; only admins quarantine and see the quarantined accounts.
-	const isAdmin = $derived(appState.user?.app_metadata?.admin === true)
 
 	function chunk(values, size) {
 		const chunks = []
@@ -73,16 +68,9 @@
 	// The quarantined accounts, from the database: whoever quarantined them, here, in r4.el
 	// or in the SQL editor. Admins still see their channels, so they leave the review.
 	const quarantinedQuery = createQuery(() => ({
-		queryKey: ['spam-angel', 'quarantined'],
-		queryFn: async () => {
-			// Not in the sdk's types until it ships with supabase#60.
-			const {data, error} = await sdk.supabase.rpc(/** @type {any} */ ('quarantined_accounts'))
-			if (error) throw error
-			return /** @type {Array<{user_id: string, channel_slugs: string[], purge_at: string | null}>} */ (
-				data ?? []
-			)
-		},
-		enabled: isAdmin
+		queryKey: quarantinedQueryKey,
+		queryFn: fetchQuarantined,
+		enabled: isAdmin()
 	}))
 
 	const quarantined = $derived(quarantinedQuery.data ?? [])
@@ -93,7 +81,7 @@
 	const review = $derived(splitReview(channelsQuery.data ?? [], quarantinedSlugs))
 	const allChannels = $derived(review.channels)
 	// A disabled query stays pending: wait for the quarantined accounts only as an admin.
-	const loading = $derived(channelsQuery.isPending || (isAdmin && quarantinedQuery.isPending))
+	const loading = $derived(channelsQuery.isPending || (isAdmin() && quarantinedQuery.isPending))
 	const error = $derived(channelsQuery.error?.message ?? null)
 
 	// Fetch tracks for every candidate channel, grouped by slug. Supabase encodes `.in()`
@@ -128,20 +116,62 @@
 		return map
 	})
 
+	function analyze(ch, tracks = (ch.slug && tracksBySlug[ch.slug]) || []) {
+		return {...ch, tracks, analysis: analyzeChannel(ch, tracks)}
+	}
+
 	// Channels with strong spam signals, sorted by confidence (highest first).
 	const analyzedCandidates = $derived(
 		allChannels
-			.map((ch) => {
-				const tracks = (ch.slug && tracksBySlug[ch.slug]) || []
-				return {
-					...ch,
-					tracks,
-					analysis: analyzeChannel(ch, tracks)
-				}
-			})
+			.map((ch) => analyze(ch))
 			.filter((ch) => ch.analysis.confidence >= MIN_CONFIDENCE)
 			.sort((a, b) => b.analysis.confidence - a.analysis.confidence)
 	)
+
+	// Quarantined channels the review didn't load (older and bigger ones), with their tracks.
+	const extraSlugs = $derived(
+		[...quarantinedSlugs].filter((s) => !channelsQuery.data?.some((ch) => ch.slug === s)).sort()
+	)
+	const extraQuery = createQuery(() => ({
+		queryKey: ['spam-angel', 'quarantined-channels', extraSlugs],
+		queryFn: async () => {
+			const {data, error} = await sdk.supabase
+				.from('channels_with_tracks')
+				.select('*')
+				.in('slug', extraSlugs)
+			if (error) throw error
+			const tracks = await fetchTracksForSlugs(extraSlugs)
+			return (data ?? []).map((ch) =>
+				analyze(
+					ch,
+					tracks.filter((t) => t.slug === ch.slug)
+				)
+			)
+		},
+		enabled: isAdmin() && channelsQuery.isSuccess && extraSlugs.length > 0,
+		placeholderData: keepPreviousData
+	}))
+
+	// One card per quarantined channel, scored like the review, with its account's dates.
+	const quarantinedChannels = $derived.by(() => {
+		const bySlug = new Map(
+			[...(channelsQuery.data ?? []).map((ch) => analyze(ch)), ...(extraQuery.data ?? [])].map(
+				(ch) => [ch.slug, ch]
+			)
+		)
+		return quarantined.flatMap((account) =>
+			account.channel_slugs.map((s) => ({slug: s, account, channel: bySlug.get(s)}))
+		)
+	})
+
+	/** Days since quarantine, and days left until the account is deleted. */
+	function purgeProgress(account) {
+		const from = Date.parse(account.quarantined_at)
+		const to = Date.parse(account.purge_at)
+		const total = Math.round((to - from) / 864e5)
+		const left = Math.max(0, Math.ceil((to - Date.now()) / 864e5))
+		return {total, left, done: total - left, purgeAt: account.purge_at}
+	}
 
 	// Channels you looked at and kept, in this browser only. Older versions also stored
 	// `spam: true`, before quarantine: those channels come back to the review.
@@ -166,7 +196,7 @@
 	const view = $derived.by(() => {
 		const v = page.url.searchParams.get('view')
 		if (v === 'kept') return 'kept'
-		if (v === 'quarantined' && isAdmin) return 'quarantined'
+		if (v === 'quarantined' && isAdmin()) return 'quarantined'
 		return 'review'
 	})
 	function setView(next) {
@@ -204,28 +234,24 @@
 	let codeDialog = $state(/** @type {AdminCodeDialog | undefined} */ (undefined))
 
 	/** Call a moderation function of the database for SLUG, then reload the quarantined accounts. */
-	async function moderate(name, slug) {
+	async function act(name, slug) {
 		busy.add(slug)
 		actionError = null
-		let {error} = await sdk.supabase.rpc(name, {channel_slug: slug})
-		// The database needs a recent code from the admin's authenticator app: ask, then retry.
-		if (error?.message === 'admin code needed' && (await codeDialog?.ask())) {
-			;({error} = await sdk.supabase.rpc(name, {channel_slug: slug}))
-		}
-		if (error) actionError = `@${slug}: ${error.message}`
+		const error = await moderate(name, slug, () => codeDialog?.ask())
+		if (error) actionError = `@${slug}: ${error}`
 		await quarantinedQuery.refetch()
 		busy.delete(slug)
 		return !error
 	}
 
 	async function quarantine(channel) {
-		if (await moderate('quarantine_user_by_channel_slug', channel.slug)) {
+		if (await act('quarantine_user_by_channel_slug', channel.slug)) {
 			lastAction = {quarantined: channel.slug}
 		}
 	}
 
 	function release(slug) {
-		return moderate('release_user_by_channel_slug', slug)
+		return act('release_user_by_channel_slug', slug)
 	}
 
 	function undoLast() {
@@ -256,7 +282,7 @@
 		} else if (event.key === 'k' || event.key === 'ArrowUp') {
 			requestedFocusedIndex = Math.max(focusedIndex - 1, 0)
 		} else if (event.key === 's') {
-			if (channel && isAdmin) quarantine(channel)
+			if (channel && isAdmin()) quarantine(channel)
 		} else if (event.key === 'e') {
 			if (channel) keep(channel)
 		} else if (event.key === 'u') {
@@ -318,7 +344,7 @@
 	<p class="note">
 		Channels with fewer than {MAX_TRACK_COUNT} tracks, or created in the last two years, that look like
 		spam.
-		{#if isAdmin}
+		{#if isAdmin()}
 			Quarantine hides the account and deletes it after 30 days, unless released.
 		{:else}
 			Only admins quarantine; you can review and keep.
@@ -337,7 +363,7 @@
 			>
 				<span class="chip-label">Review <span class="chip-count">{undecided.length}</span></span>
 			</button>
-			{#if isAdmin}
+			{#if isAdmin()}
 				<button
 					type="button"
 					class="chip"
@@ -370,7 +396,7 @@
 		{#if view === 'review'}
 			<p class="keys">
 				<kbd>j</kbd><kbd>k</kbd> move
-				{#if isAdmin}<kbd>s</kbd> quarantine{/if}
+				{#if isAdmin()}<kbd>s</kbd> quarantine{/if}
 				<kbd>e</kbd> keep <kbd>u</kbd> undo
 			</p>
 		{:else if view === 'kept'}
@@ -390,7 +416,7 @@
 	{/if}
 </article>
 
-{#if isAdmin}
+{#if isAdmin()}
 	<AdminCodeDialog bind:this={codeDialog} />
 {/if}
 
@@ -409,75 +435,15 @@
 	{:else}
 		<ul class="list rows review" bind:this={reviewList}>
 			{#each undecided as channel, i (channel.id)}
-				{@const ev = channel.analysis.evidence}
-				{@const isExpanded = expanded.has(channel.id)}
-				{@const description = channel.description ?? ''}
-				{@const hasMore = description.length > 150 || channel.tracks.length > 0}
 				<li
 					class="row"
 					data-focused={i === focusedIndex}
 					data-confidence={confidenceLevel(channel.analysis.confidence)}
 					onclick={() => (requestedFocusedIndex = i)}
 				>
-					<a class="avatar" href="/{channel.slug}" tabindex="-1">
-						<ChannelAvatar id={channel.image} alt={channel.name} size={40} />
-					</a>
-					<div class="body">
-						<p class="title">
-							<a href="/{channel.slug}">{channel.name}</a>
-							<small>@{channel.slug} · {formatDate(channel.created_at)}</small>
-						</p>
-						<p class="signals" aria-label="Spam signals">
-							{#if ev.trackSignals.length > 0}
-								<span><b>tracks</b> {ev.trackSignals.slice(0, 3).join(', ')}</span>
-							{/if}
-							{#if ev.keywords.length > 0}
-								<span
-									><b>words</b>
-									{ev.keywords.slice(0, 4).join(', ')}{ev.keywords.length > 4 ? '…' : ''}</span
-								>
-							{/if}
-							{#if ev.phrases.length > 0}
-								<span><b>phrase</b> “{ev.phrases[0]}”</span>
-							{/if}
-							{#if ev.locations.length > 0}
-								<span><b>place</b> {ev.locations.join(', ')}</span>
-							{/if}
-							{#if ev.musicTerms.length > 0}
-								<span class="music"><b>music</b> {ev.musicTerms.join(', ')}</span>
-							{/if}
-						</p>
-						{#if description}
-							<p class="description" class:clamped={!isExpanded}>{description}</p>
-						{/if}
-						{#if isExpanded && channel.tracks.length > 0}
-							<ol class="tracks">
-								{#each channel.tracks as track (track.id)}
-									<li>
-										<a href={track.url} rel="nofollow ugc noopener" target="_blank">
-											{track.title || track.url}
-										</a>
-									</li>
-								{/each}
-							</ol>
-						{/if}
-						{#if hasMore}
-							<button type="button" class="more" onclick={() => toggleExpand(channel.id)}>
-								{isExpanded
-									? 'Less'
-									: channel.tracks.length === 1
-										? 'Show 1 track'
-										: channel.tracks.length
-											? `Show ${channel.tracks.length} tracks`
-											: 'More'}
-							</button>
-						{/if}
-					</div>
-					<span class="score" title="Spam confidence"
-						>{Math.round(channel.analysis.confidence * 100)}%</span
-					>
+					{@render card(channel, null)}
 					<menu class="actions">
-						{#if isAdmin}
+						{#if isAdmin()}
 							<button
 								type="button"
 								class="danger"
@@ -502,25 +468,25 @@
 		<p class="status">No quarantined accounts.</p>
 	{:else}
 		<ul class="list rows">
-			{#each quarantined as account (account.user_id)}
-				{@const slug = account.channel_slugs[0]}
-				<li class="row">
-					<div class="body">
-						<p class="title">
-							{#each account.channel_slugs as channelSlug (channelSlug)}
-								<a href="/{channelSlug}">@{channelSlug}</a>
-							{/each}
-						</p>
-						{#if account.purge_at}
-							<small>Deleted on {account.purge_at.slice(0, 10)}</small>
-						{/if}
-					</div>
+			{#each quarantinedChannels as { slug, account, channel } (slug)}
+				{@const purge = purgeProgress(account)}
+				<li class="row" data-confidence={channel && confidenceLevel(channel.analysis.confidence)}>
+					{#if channel}
+						{@render card(channel, purge)}
+					{:else}
+						<span></span>
+						<div class="body">
+							<p class="title"><a href="/{slug}">@{slug}</a></p>
+							{@render purgeBar(purge)}
+						</div>
+						<span></span>
+					{/if}
 					<menu class="actions">
 						<button
 							type="button"
 							title="Restore the account and its channels"
 							onclick={() => release(slug)}
-							disabled={!slug || busy.has(slug)}>Release</button
+							disabled={busy.has(slug)}>Release</button
 						>
 					</menu>
 				</li>
@@ -551,6 +517,78 @@
 		{/each}
 	</ul>
 {/if}
+
+{#snippet purgeBar(purge)}
+	<p class="purge">
+		<progress value={purge.done} max={purge.total}></progress>
+		<small>{purge.left} days left · deleted on {purge.purgeAt.slice(0, 10)}</small>
+	</p>
+{/snippet}
+
+<!-- A channel's review card, without its actions: the review and the quarantined share it -->
+{#snippet card(channel, purge)}
+	{@const ev = channel.analysis.evidence}
+	{@const isExpanded = expanded.has(channel.id)}
+	{@const description = channel.description ?? ''}
+	{@const hasMore = description.length > 150 || channel.tracks.length > 0}
+	<a class="avatar" href="/{channel.slug}" tabindex="-1">
+		<ChannelAvatar id={channel.image} alt={channel.name} size={40} />
+	</a>
+	<div class="body">
+		<p class="title">
+			<a href="/{channel.slug}">{channel.name}</a>
+			<small>@{channel.slug} · {formatDate(channel.created_at)}</small>
+		</p>
+		<p class="signals" aria-label="Spam signals">
+			{#if ev.trackSignals.length > 0}
+				<span><b>tracks</b> {ev.trackSignals.slice(0, 3).join(', ')}</span>
+			{/if}
+			{#if ev.keywords.length > 0}
+				<span
+					><b>words</b>
+					{ev.keywords.slice(0, 4).join(', ')}{ev.keywords.length > 4 ? '…' : ''}</span
+				>
+			{/if}
+			{#if ev.phrases.length > 0}
+				<span><b>phrase</b> “{ev.phrases[0]}”</span>
+			{/if}
+			{#if ev.locations.length > 0}
+				<span><b>place</b> {ev.locations.join(', ')}</span>
+			{/if}
+			{#if ev.musicTerms.length > 0}
+				<span class="music"><b>music</b> {ev.musicTerms.join(', ')}</span>
+			{/if}
+		</p>
+		{#if description}
+			<p class="description" class:clamped={!isExpanded}>{description}</p>
+		{/if}
+		{#if isExpanded && channel.tracks.length > 0}
+			<ol class="tracks">
+				{#each channel.tracks as track (track.id)}
+					<li>
+						<a href={track.url} rel="nofollow ugc noopener" target="_blank">
+							{track.title || track.url}
+						</a>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+		{#if hasMore}
+			<button type="button" class="more" onclick={() => toggleExpand(channel.id)}>
+				{isExpanded
+					? 'Less'
+					: channel.tracks.length === 1
+						? 'Show 1 track'
+						: channel.tracks.length
+							? `Show ${channel.tracks.length} tracks`
+							: 'More'}
+			</button>
+			{#if purge}{@render purgeBar(purge)}{/if}
+		{/if}
+	</div>
+	<span class="score" title="Spam confidence">{Math.round(channel.analysis.confidence * 100)}%</span
+	>
+{/snippet}
 
 <style>
 	/* Full width, like History: the controls line up with the rows below */
@@ -691,6 +729,19 @@
 	}
 
 	/* Why it scored: label and values, one muted line that wraps */
+	.purge {
+		display: flex;
+		align-items: center;
+		gap: 1ch;
+		margin: 0;
+		color: var(--gray-11);
+
+		progress {
+			flex: 0 1 8rem;
+			min-width: 4rem;
+		}
+	}
+
 	.signals {
 		display: flex;
 		flex-wrap: wrap;

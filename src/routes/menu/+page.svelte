@@ -13,6 +13,7 @@
 	import LanguageSwitcher from '#lib/components/language-switcher.svelte'
 	import Seo from '#lib/components/seo.svelte'
 	import {appPresence} from '#lib/presence.svelte.js'
+	import {isAdmin} from '#lib/moderation.js'
 
 	const sha = __GIT_INFO__.sha
 	const changelogHref = repoBlobUrl('CHANGELOG.md')
@@ -97,6 +98,12 @@
 			<Icon icon="circle-info" />
 			{m.nav_about()}
 		</a>
+		{#if isAdmin()}
+			<a href={resolve('/admin/spam')}>
+				<Icon icon="eye-close" />
+				Admin
+			</a>
+		{/if}
 	</menu>
 
 	<menu class="nav-vertical">
