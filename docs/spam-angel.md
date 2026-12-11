@@ -21,7 +21,7 @@ The database does the moderation. Quarantine is the one way, and it acts on the 
 
 ## The `/spam` page
 
-[Open it](/spam). Everyone can review; only admins quarantine, and only they see the Quarantined tab. `spam-detector.js` scores channels with fewer than 10 tracks or created in the last two years (spam words in the channel and its tracks, links that aren't music, the same link added again and again), and you review them with the keyboard: `s` quarantines the channel's account (admins), `e` keeps it, `u` undoes the last one (releasing a quarantine).
+[Open it](/spam). Everyone can review; only admins quarantine, and only they see the Quarantined tab. `spam-detector.js` scores channels with fewer than 10 tracks or created in the last two years (spam words in the channel and its tracks, links that aren't music), and you review them with the keyboard: `s` quarantines the channel's account (admins), `e` keeps it, `u` undoes the last one (releasing a quarantine).
 
 The Quarantined tab comes from the database, whoever quarantined the accounts, with their deletion day and a Release button. Kept channels stay in this browser.
 

@@ -47,7 +47,7 @@ describe('analyzeChannel structural track signals', () => {
 		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ (
 			Array.from({length: 20}, (_, i) => ({
 				id: `t${i}`,
-				title: i % 2 ? 'Best dentist in Surrey' : 'Affordable SEO services',
+				title: i % 2 ? 'Online casino betting' : 'Cannabis and CBD delivery',
 				url: `https://soundcloud.com/user-1/ad-${i % 4}`
 			}))
 		)
@@ -55,9 +55,21 @@ describe('analyzeChannel structural track signals', () => {
 		const result = analyzeChannel(channel, tracks)
 
 		expect(result.isSpam).toBe(true)
-		expect(result.evidence.trackSignals).toEqual(
-			expect.arrayContaining(['20/20 promo tracks', '16 repeated urls'])
+		expect(result.evidence.trackSignals).toEqual(expect.arrayContaining(['20/20 promo tracks']))
+	})
+
+	test('one spam word pasted under every track is not promo', () => {
+		const channel = {name: 'Patrocinadores', description: '', created_at: '2019-01-01'}
+		const tracks = /** @type {Array<import('#lib/types.js').Track>} */ (
+			Array.from({length: 4}, (_, i) => ({
+				id: `t${i}`,
+				title: `Trance mix ${i}`,
+				url: `https://youtube.com/watch?v=${i}`,
+				description: 'Send us your track, business and partners welcome'
+			}))
 		)
+
+		expect(analyzeChannel(channel, tracks).evidence.trackSignals).toEqual([])
 	})
 
 	test('radio streams, podcast feeds and media files are music urls', () => {
