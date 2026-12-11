@@ -99,7 +99,7 @@
 			{m.nav_about()}
 		</a>
 		{#if isAdmin()}
-			<a href={resolve('/admin')}>
+			<a href={resolve('/admin/spam')}>
 				<Icon icon="eye-close" />
 				Admin
 			</a>

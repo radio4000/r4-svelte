@@ -13,8 +13,7 @@
 	import {createQuery, keepPreviousData} from '@tanstack/svelte-query'
 	import {normalizeTrackMedia} from '#lib/collections/tracks.js'
 	import AdminCodeDialog from '#lib/components/admin-code-dialog.svelte'
-	import {isAdmin as checkAdmin, moderate as moderateSlug} from '#lib/moderation.js'
-	import {quarantinedQueryKey, fetchQuarantined} from '#lib/moderation.js'
+	import {isAdmin, moderate, quarantinedQueryKey, fetchQuarantined} from '#lib/moderation.js'
 	import {splitReview} from './review.js'
 
 	// Review small channels, and bigger ones whose account is young: bots now add more than
@@ -23,9 +22,6 @@
 	const YOUNG_ACCOUNT_DAYS = 730
 	const MIN_CONFIDENCE = 0.5
 	const TRACK_SLUG_BATCH_SIZE = 25
-
-	// Everyone can review; only admins quarantine and see the quarantined accounts.
-	const isAdmin = $derived(checkAdmin())
 
 	function chunk(values, size) {
 		const chunks = []
@@ -74,7 +70,7 @@
 	const quarantinedQuery = createQuery(() => ({
 		queryKey: quarantinedQueryKey,
 		queryFn: fetchQuarantined,
-		enabled: isAdmin
+		enabled: isAdmin()
 	}))
 
 	const quarantined = $derived(quarantinedQuery.data ?? [])
@@ -85,7 +81,7 @@
 	const review = $derived(splitReview(channelsQuery.data ?? [], quarantinedSlugs))
 	const allChannels = $derived(review.channels)
 	// A disabled query stays pending: wait for the quarantined accounts only as an admin.
-	const loading = $derived(channelsQuery.isPending || (isAdmin && quarantinedQuery.isPending))
+	const loading = $derived(channelsQuery.isPending || (isAdmin() && quarantinedQuery.isPending))
 	const error = $derived(channelsQuery.error?.message ?? null)
 
 	// Fetch tracks for every candidate channel, grouped by slug. Supabase encodes `.in()`
@@ -152,7 +148,7 @@
 				)
 			)
 		},
-		enabled: isAdmin && channelsQuery.isSuccess && extraSlugs.length > 0,
+		enabled: isAdmin() && channelsQuery.isSuccess && extraSlugs.length > 0,
 		placeholderData: keepPreviousData
 	}))
 
@@ -200,7 +196,7 @@
 	const view = $derived.by(() => {
 		const v = page.url.searchParams.get('view')
 		if (v === 'kept') return 'kept'
-		if (v === 'quarantined' && isAdmin) return 'quarantined'
+		if (v === 'quarantined' && isAdmin()) return 'quarantined'
 		return 'review'
 	})
 	function setView(next) {
@@ -238,10 +234,10 @@
 	let codeDialog = $state(/** @type {AdminCodeDialog | undefined} */ (undefined))
 
 	/** Call a moderation function of the database for SLUG, then reload the quarantined accounts. */
-	async function moderate(name, slug) {
+	async function act(name, slug) {
 		busy.add(slug)
 		actionError = null
-		const error = await moderateSlug(name, slug, () => codeDialog?.ask())
+		const error = await moderate(name, slug, () => codeDialog?.ask())
 		if (error) actionError = `@${slug}: ${error}`
 		await quarantinedQuery.refetch()
 		busy.delete(slug)
@@ -249,13 +245,13 @@
 	}
 
 	async function quarantine(channel) {
-		if (await moderate('quarantine_user_by_channel_slug', channel.slug)) {
+		if (await act('quarantine_user_by_channel_slug', channel.slug)) {
 			lastAction = {quarantined: channel.slug}
 		}
 	}
 
 	function release(slug) {
-		return moderate('release_user_by_channel_slug', slug)
+		return act('release_user_by_channel_slug', slug)
 	}
 
 	function undoLast() {
@@ -286,7 +282,7 @@
 		} else if (event.key === 'k' || event.key === 'ArrowUp') {
 			requestedFocusedIndex = Math.max(focusedIndex - 1, 0)
 		} else if (event.key === 's') {
-			if (channel && isAdmin) quarantine(channel)
+			if (channel && isAdmin()) quarantine(channel)
 		} else if (event.key === 'e') {
 			if (channel) keep(channel)
 		} else if (event.key === 'u') {
@@ -341,14 +337,14 @@
 
 <article class="focused spam-head">
 	<header>
-		<BackLink href={resolve('/admin')} />
+		<BackLink href={resolve('/menu')} />
 		<h1>Spam angel</h1>
 	</header>
 
 	<p class="note">
 		Channels with fewer than {MAX_TRACK_COUNT} tracks, or created in the last two years, that look like
 		spam.
-		{#if isAdmin}
+		{#if isAdmin()}
 			Quarantine hides the account and deletes it after 30 days, unless released.
 		{:else}
 			Only admins quarantine; you can review and keep.
@@ -367,7 +363,7 @@
 			>
 				<span class="chip-label">Review <span class="chip-count">{undecided.length}</span></span>
 			</button>
-			{#if isAdmin}
+			{#if isAdmin()}
 				<button
 					type="button"
 					class="chip"
@@ -400,7 +396,7 @@
 		{#if view === 'review'}
 			<p class="keys">
 				<kbd>j</kbd><kbd>k</kbd> move
-				{#if isAdmin}<kbd>s</kbd> quarantine{/if}
+				{#if isAdmin()}<kbd>s</kbd> quarantine{/if}
 				<kbd>e</kbd> keep <kbd>u</kbd> undo
 			</p>
 		{:else if view === 'kept'}
@@ -420,7 +416,7 @@
 	{/if}
 </article>
 
-{#if isAdmin}
+{#if isAdmin()}
 	<AdminCodeDialog bind:this={codeDialog} />
 {/if}
 
@@ -447,7 +443,7 @@
 				>
 					{@render card(channel, null)}
 					<menu class="actions">
-						{#if isAdmin}
+						{#if isAdmin()}
 							<button
 								type="button"
 								class="danger"

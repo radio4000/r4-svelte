@@ -2,6 +2,7 @@
 	import {resolve} from '$app/paths'
 	import {sdk} from '@radio4000/sdk'
 	import {appState} from '#lib/app-state.svelte.js'
+	import {isAdmin} from '#lib/moderation.js'
 	import {appName} from '#lib/config.js'
 	import BackLink from '#lib/components/back-link.svelte'
 	import Seo from '#lib/components/seo.svelte'
@@ -91,7 +92,7 @@
 						<a class="btn" href={resolve('/account/email')}>{m.account_change_email()}</a>
 					</menu>
 				</div>
-				{#if appState.user.app_metadata?.admin === true}
+				{#if isAdmin()}
 					<!-- 2FA is for admins only, for now: they need a code to moderate. -->
 					<div>
 						<p>

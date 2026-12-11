@@ -26,8 +26,9 @@
 	import {pickRouteChannel, updateStableChannelId} from '#lib/channel-route.js'
 	import type {Channel} from '#lib/types.js'
 	import {createQuery} from '@tanstack/svelte-query'
+	import {sdk} from '@radio4000/sdk'
 	import AdminCodeDialog from '#lib/components/admin-code-dialog.svelte'
-	import {isAdmin, moderate, quarantinedQueryKey, fetchQuarantined} from '#lib/moderation.js'
+	import {isAdmin, moderate} from '#lib/moderation.js'
 
 	// --- Props & route params ---
 
@@ -153,14 +154,22 @@
 
 	// Admins quarantine or release the channel's account; the database checks it again.
 	const admin = $derived(isAdmin())
-	const quarantinedQuery = createQuery(() => ({
-		queryKey: quarantinedQueryKey,
-		queryFn: fetchQuarantined,
+	// Only this channel's quarantine date. channels_with_tracks predates the column, so ask
+	// channels; only admins see quarantined rows anyway.
+	const quarantineQuery = createQuery(() => ({
+		queryKey: ['quarantined_at', slug],
+		queryFn: async () => {
+			const {data, error} = await sdk.supabase
+				.from('channels')
+				.select('*')
+				.eq('slug', slug)
+				.maybeSingle()
+			if (error) throw error
+			return Boolean((data as {quarantined_at?: string | null} | null)?.quarantined_at)
+		},
 		enabled: admin
 	}))
-	const isQuarantined = $derived(
-		!!quarantinedQuery.data?.some((account) => account.channel_slugs.includes(slug))
-	)
+	const isQuarantined = $derived(quarantineQuery.data === true)
 	let codeDialog = $state<AdminCodeDialog>()
 	async function toggleQuarantine() {
 		if (
@@ -171,7 +180,7 @@
 		const name = isQuarantined ? 'release_user_by_channel_slug' : 'quarantine_user_by_channel_slug'
 		const error = await moderate(name, slug, () => codeDialog?.ask())
 		if (error) alert(`@${slug}: ${error}`)
-		await quarantinedQuery.refetch()
+		await quarantineQuery.refetch()
 	}
 	let anyChannelAutoDecks = $derived(findAutoDecksForChannel(appState.decks, channel?.slug))
 	let channelListeningDeck = $derived(
@@ -353,7 +362,7 @@
 								<Icon icon="share" />
 								{m.share_native()}
 							</button>
-							{#if admin && quarantinedQuery.isSuccess}
+							{#if admin && quarantineQuery.isSuccess}
 								<button type="button" onclick={toggleQuarantine}>
 									<Icon icon="eye-close" />
 									{isQuarantined ? 'Unquarantine' : 'Quarantine'}
