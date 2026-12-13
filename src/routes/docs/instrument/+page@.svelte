@@ -11,9 +11,10 @@
 	import {fetchTopTags} from '#lib/collections/tags.js'
 	import {tracksCollection, watchTracks} from '#lib/collections/tracks.js'
 	import Icon from '#lib/components/icon.svelte'
+	import VolumeControl from '#lib/components/volume-control.svelte'
 	import type {Track} from '#lib/types.js'
 	import {channelAvatarUrl, seededRandom, shuffleArray, trackImageUrl} from '#lib/utils.js'
-	import type {View, ViewSource} from '#lib/views.js'
+	import {parseSource, type View, type ViewSource} from '#lib/views.js'
 	import {queryView} from '#lib/views.svelte.js'
 
 	type Place = 'start' | 'choose' | 'tags' | 'channels' | 'station' | 'records' | 'now'
@@ -67,13 +68,14 @@
 	const surprise = queryView(() => seed)
 	const picks = $derived(surprise.tracks.filter((t) => !t.playback_error))
 	const view: View = $derived({sources: [here.source ?? {}]})
-	const results = queryView(() => view)
+	const results = queryView(() => view, {keepPrevious: false})
 	// Never offer a previous branch's cached rows while the next one loads.
 	const matches = $derived(
 		results.tracks.filter(
 			(t) =>
 				!t.playback_error &&
-				(!here.source?.channels || t.slug === here.source.channels[0]) &&
+				(!here.source?.channels ||
+					here.source.channels.some((s) => s.toLowerCase() === t.slug?.toLowerCase())) &&
 				(!here.source?.tags || here.source.tags.every((name) => t.tags?.includes(name)))
 		)
 	)
@@ -108,14 +110,18 @@
 			]
 		},
 		tags: () => tags.map(tag),
-		records: () =>
-			matches.map((track) => ({
+		records: () => {
+			const word = here.source?.search?.toLowerCase()
+			const records = matches.map<Choice>((track) => ({
 				icon: 'play-fill',
 				label: track.title,
 				to: 'now',
 				image: artwork(track),
 				track
-			})),
+			}))
+			if (word && matches.some((t) => t.tags?.includes(word))) records.unshift(tag(word))
+			return records
+		},
 		now: () => [...links(current?.description, current ? [current] : [], current?.slug), explore]
 	}
 	const loading = $derived(
@@ -123,7 +129,11 @@
 	)
 	const choices = $derived(graph[here.to]())
 	const offset = $derived(here.offset < choices.length ? here.offset : 0)
-	const visible = $derived(choices.slice(offset, offset + 3))
+	let width = $state(0)
+	const columns = $derived(width >= 720 && choices.length > 3 ? 5 : 3)
+	const batch = $derived(columns * 2)
+	const visible = $derived(choices.slice(offset, offset + batch))
+	const slot = (i: number) => (i % columns) - (Math.min(columns, visible.length) - 1) / 2
 	const covers = useLiveQuery((q) => {
 		const slugs = visible.flatMap((o) =>
 			o.to === 'station' && !o.image ? (o.source?.channels ?? []) : []
@@ -139,8 +149,21 @@
 	}
 
 	function more() {
-		here.offset = offset + 3 < choices.length ? offset + 3 : 0
+		here.offset = offset + batch < choices.length ? offset + batch : 0
 		if (here.to === 'channels' && !here.offset) void drawChannels()
+	}
+	function search(form: HTMLFormElement) {
+		const input = form.querySelector('input')
+		if (!input) return
+		const label = input.value.trim()
+		if (!label) return
+		const source = parseSource(label)
+		visit(
+			source.channels?.length === 1 && Object.keys(source).length === 1 ? 'station' : 'records',
+			label,
+			source
+		)
+		input.blur()
 	}
 	function visit(to: Place, label = '', source?: ViewSource) {
 		trail.push({to, label, source, offset: 0})
@@ -162,6 +185,7 @@
 </script>
 
 <svelte:head><title>Instrument · Radio4000</title></svelte:head>
+<svelte:window bind:innerWidth={width} />
 
 <dialog
 	aria-label="Radio4000 instrument"
@@ -171,8 +195,9 @@
 	}}
 	onclose={() => goto(resolve('docs'))}
 >
-	<section>
+	<section style:--columns={columns}>
 		{#if deck?.playlist_track}
+			<VolumeControl deckId={deck.id} />
 			{@const slug = current?.slug}
 			{@const image = channelArt(slug)}
 			<nav aria-label="Player">
@@ -207,24 +232,41 @@
 			</nav>
 		{/if}
 		{#if trail.length > 1}
-			<button aria-label="Back" title={here.label || 'Back'} onclick={() => trail.pop()}>
-				<span
-					data-icon={here.source?.tags ? 'hash' : undefined}
-					style:--hue={seededRandom(here.label)() * 360}
-				>
-					<svg
-						aria-hidden="true"
-						width="26"
-						height="26"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"><path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3" /></svg
+			<form
+				role="search"
+				onsubmit={(e) => {
+					e.preventDefault()
+					search(e.currentTarget)
+				}}
+			>
+				<button type="button" aria-label="Back" title="Back" onclick={() => trail.pop()}>
+					<span
+						data-icon={here.source?.tags ? 'hash' : undefined}
+						style:--hue={seededRandom(here.label)() * 360}
 					>
-				</span>
-			</button>
+						<svg
+							aria-hidden="true"
+							width="26"
+							height="26"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"><path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3" /></svg
+						>
+					</span>
+				</button>
+				{#key here}
+					<input
+						type="search"
+						name="q"
+						aria-label="Find music"
+						placeholder="Search, #tag, @channel"
+						value={here.source ? here.label : ''}
+					/>{/key}
+				<button aria-label="Search"><Icon icon="search" size={24} /></button>
+			</form>
 			<svg
 				aria-hidden="true"
 				viewBox="0 0 300 48"
@@ -232,16 +274,16 @@
 				height="48"
 				preserveAspectRatio="none"
 			>
-				{#each visible as _, i (i)}
-					{@const x = 150 + (i - (visible.length - 1) / 2) * 100}
+				{#each visible.slice(0, columns) as _, i (i)}
+					{@const x = 150 + (slot(i) * 300) / columns}
 					<path d={`M150 0 C150 30 ${x} 12 ${x} 48`} fill="none" stroke="currentColor" />
 				{/each}
 			</svg>
 		{/if}
-		<div>
+		<div class:many={choices.length > 3}>
 			{#each visible as choice, i (choice.track?.id ?? choice.label)}
 				<button
-					style:--slot={i - (visible.length - 1) / 2}
+					style:--slot={slot(i)}
 					onclick={() => take(choice)}
 					disabled={choice.to === 'now' && !choice.track && !picks.length}
 				>
@@ -258,7 +300,7 @@
 				<button onclick={() => trail.pop()}>{loading ? '…' : 'No matches · Back'}</button>
 			{/each}
 		</div>
-		{#if choices.length > 3}
+		{#if choices.length > batch}
 			<button aria-label="More" onclick={more}><Icon icon="shuffle" size={28} /></button>
 		{/if}
 	</section>
@@ -282,9 +324,44 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: safe center;
-		width: min(96vw, 36rem);
+		width: min(96vw, 44rem);
 		margin: auto;
-		padding-block: 2rem;
+		padding-block: 2rem 4rem;
+	}
+	form {
+		display: flex;
+		align-items: center;
+		max-width: 100%;
+	}
+	input {
+		min-width: 0;
+		height: 46px;
+		border-radius: 2rem;
+		padding-inline: 1rem;
+	}
+	dialog :global(.volume) {
+		position: fixed;
+		right: 1rem;
+		bottom: max(0.25rem, env(safe-area-inset-bottom));
+		width: min(9rem, 50vw - 3.25rem);
+		z-index: 1;
+		background: var(--color-interface);
+		border-radius: 2rem;
+	}
+	dialog :global(.volume :is(input, media-mute-button)) {
+		height: 48px;
+		min-width: 44px;
+		border: none;
+		background: none;
+	}
+	div {
+		flex-wrap: wrap;
+	}
+	.many span {
+		width: min(20vw, 5.25rem);
+	}
+	.many button {
+		gap: 0.4rem;
 	}
 	div,
 	nav {
@@ -292,9 +369,12 @@
 		justify-content: center;
 		width: 100%;
 	}
-	section:has(nav) {
+	section:has(form, nav) {
 		justify-content: flex-start;
-		padding-top: max(1rem, 50svh - 19rem);
+		padding-top: max(1rem, 50svh - 15rem);
+	}
+	section:has(nav) {
+		padding-top: max(1rem, 50svh - 23rem);
 	}
 	nav {
 		display: grid;
@@ -334,7 +414,7 @@
 	}
 	div button {
 		flex-direction: column;
-		width: calc(100% / 3);
+		width: calc(100% / var(--columns));
 		gap: 1rem;
 		justify-content: flex-start;
 		padding: 0.25rem;
@@ -387,10 +467,10 @@
 	nav [data-icon='radio'] {
 		width: 3.5rem;
 	}
-	section > button span {
+	form button span {
 		width: 3rem;
 	}
-	section > button span:not([data-icon]) {
+	form button span:not([data-icon]) {
 		background: #e4dfd6;
 	}
 	button:disabled span {
@@ -404,7 +484,7 @@
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		div span {
-			animation: deal 0.45s cubic-bezier(0.25, 0.9, 0.3, 1.18) calc((1 + var(--slot)) * 55ms)
+			animation: deal 0.45s cubic-bezier(0.25, 0.9, 0.3, 1.18) calc((2 + var(--slot)) * 40ms)
 				backwards;
 		}
 		@keyframes deal {

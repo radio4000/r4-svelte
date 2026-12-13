@@ -114,7 +114,7 @@ export function inIdOrder(
 }
 
 /** Reactive view query. Call during component init. Returns {tracks, channels, loading, strategy} with getters. */
-export function queryView(getView: () => View) {
+export function queryView(getView: () => View, {keepPrevious = true} = {}) {
 	// Stable $derived primitives — only change when actual query params change.
 	const channelSlugs = $derived(getView().sources[0]?.channels ?? EMPTY_STRINGS)
 	const channelSlugsKey = $derived(channelSlugs.join(','))
@@ -186,7 +186,7 @@ export function queryView(getView: () => View) {
 		},
 		enabled: strategy === 'remote',
 		staleTime: 24 * 60 * 60 * 1000,
-		placeholderData: keepPreviousData
+		placeholderData: keepPrevious ? keepPreviousData : undefined
 	}))
 
 	// Rows read back by id: edits show here, and owning them keeps a channel page's
