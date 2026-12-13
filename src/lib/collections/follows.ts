@@ -10,6 +10,7 @@ const log = logger.ns('follows').seal()
 // Channel IDs the current user follows
 export const followsCollection = createCollection(
 	queryCollectionOptions({
+		id: 'follows',
 		queryKey: () => {
 			const userChannelId = appState.channels?.[0]
 			return userChannelId ? ['follows', userChannelId] : ['follows']
