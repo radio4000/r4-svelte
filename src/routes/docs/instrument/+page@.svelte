@@ -4,7 +4,14 @@
 	import {resolve} from '$app/paths'
 	import {extractTokens, sdk} from '@radio4000/sdk'
 	import {inArray} from '@tanstack/db'
-	import {ensureActiveDeck, loadDeckView, next, playTrack, togglePlayPause} from '#lib/api.js'
+	import {
+		ensureActiveDeck,
+		getMediaPlayer,
+		loadDeckView,
+		next,
+		playTrack,
+		togglePlayPause
+	} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
 	import {channelsCollection} from '#lib/collections/channels.js'
 	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
@@ -16,7 +23,7 @@
 	import VolumeControl from '#lib/components/volume-control.svelte'
 	import type {Track} from '#lib/types.js'
 	import {channelAvatarUrl, seededRandom, shuffleArray, trackImageUrl} from '#lib/utils.js'
-	import {parseSource, type View, type ViewSource} from '#lib/views.js'
+	import {parseSource, viewToUrl, type View, type ViewSource} from '#lib/views.js'
 	import {queryView} from '#lib/views.svelte.js'
 
 	type Place = 'start' | 'choose' | 'tags' | 'channels' | 'station' | 'records' | 'now'
@@ -71,6 +78,28 @@
 	const picks = $derived(surprise.tracks.filter((t) => !t.playback_error))
 	const view: View = $derived({sources: [here.source ?? {}]})
 	const results = queryView(() => view, {keepPrevious: false})
+	const exit = $derived.by(() => {
+		const slug = here.source?.channels?.[0]
+		if (here.to === 'station' && slug) return resolve('/[slug]', {slug})
+		if (here.source) return viewToUrl(resolve('/search'), view)
+		if (here.to === 'channels' || here.to === 'tags') return resolve(`explore/${here.to}`)
+		if (here.to === 'choose') return resolve('/search')
+		return current?.slug
+			? resolve('/[slug]/tracks/[tid]/(tabs)', {slug: current.slug, tid: current.id})
+			: resolve('/')
+	})
+	let video = $state(false)
+	// Use the top layer without moving or reloading the playing iframe.
+	$effect(() => {
+		if (!video || current?.provider !== 'youtube') return
+		const screen = getMediaPlayer(deck.id)?.closest('media-controller')
+		if (!(screen instanceof HTMLElement)) return
+		screen.popover = 'manual'
+		screen.showPopover()
+		return () => {
+			screen.popover = null
+		}
+	})
 	// Never offer a previous branch's cached rows while the next one loads.
 	const matches = $derived(
 		results.tracks.filter(
@@ -195,8 +224,9 @@
 		d.showModal()
 		d.focus()
 	}}
-	onclose={() => goto(resolve('docs'))}
+	onclose={() => goto(exit)}
 >
+	<a href={exit} title="Open in Radio4000">↗ R4</a>
 	<section style:--columns={columns}>
 		{#if deck?.playlist_track}
 			<VolumeControl deckId={deck.id} />
@@ -228,9 +258,18 @@
 				>
 					<small>{current?.title ?? '…'}</small>
 				</button>
-				<button aria-label="Next" onclick={() => next(deck.id, 'user_next')}
-					><Icon icon="next-fill" size={26} /></button
-				>
+				{#if current?.provider === 'youtube' && typeof HTMLElement.prototype.showPopover === 'function'}
+					<button
+						class="flip"
+						aria-label={video ? 'Show record' : 'Show video'}
+						onclick={() => (video = !video)}
+					>
+						<Icon icon={video ? 'radio' : 'tv'} size={23} />
+					</button>
+				{/if}
+				<button class="next" aria-label="Next" onclick={() => next(deck.id, 'user_next')}>
+					<Icon icon="next-fill" size={26} />
+				</button>
 			</nav>
 			{#key deck.playlist_track}
 				<p>
@@ -265,8 +304,10 @@
 							stroke="currentColor"
 							stroke-width="2"
 							stroke-linecap="round"
-							stroke-linejoin="round"><path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3" /></svg
+							stroke-linejoin="round"
 						>
+							<path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3" />
+						</svg>
 					</span>
 				</button>
 				{#key here}
@@ -405,7 +446,7 @@
 	nav {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-		grid-template-rows: auto 4.5rem;
+		grid-template-rows: minmax(152px, auto) 4.5rem;
 		place-items: center;
 	}
 	.title {
@@ -487,8 +528,49 @@
 		padding: 0.5rem;
 		border-radius: 50%;
 	}
+	a {
+		position: fixed;
+		bottom: max(0.25rem, env(safe-area-inset-bottom));
+		left: 1rem;
+		z-index: 1;
+		padding: 0.9rem;
+		border-radius: 2rem;
+		background: var(--color-interface);
+		color: inherit;
+	}
+	.flip,
+	.next {
+		grid-area: 1/3;
+	}
+	.flip {
+		align-self: end;
+		min-height: 44px;
+	}
+	:global(media-controller.video[popover='manual']:popover-open) {
+		position: fixed;
+		position-anchor: --record;
+		inset: auto;
+		top: max(1rem, 50svh - 25rem);
+		top: anchor(top);
+		left: 50%;
+		translate: -50%;
+		margin: 0;
+		width: min(52vw, 16rem);
+		height: min(38vw, 11rem);
+		max-height: none;
+		border: 0;
+		border-radius: 1rem;
+		padding: 0;
+		pointer-events: none;
+		opacity: 1;
+		overflow: hidden;
+		transition: none;
+	}
 	nav span {
 		width: min(38vw, 11rem);
+	}
+	nav span:not([data-icon]) {
+		anchor-name: --record;
 	}
 	nav [data-icon='radio'] {
 		width: 3.5rem;
