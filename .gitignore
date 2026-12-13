@@ -7,7 +7,7 @@ rollup-visualizer.html
 .wrangler/
 
 # inlang generated artifacts
-./i18n/project.inlang/cache/
+/i18n/project.inlang/cache/
 ./i18n/project.inlang/project_id
 i18n/batches/*.json
 
