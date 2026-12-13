@@ -11,6 +11,8 @@
 	import {fetchTopTags} from '#lib/collections/tags.js'
 	import {tracksCollection, watchTracks} from '#lib/collections/tracks.js'
 	import Icon from '#lib/components/icon.svelte'
+	import LinkEntities from '#lib/components/link-entities.svelte'
+	import Tag from '#lib/components/tag.svelte'
 	import VolumeControl from '#lib/components/volume-control.svelte'
 	import type {Track} from '#lib/types.js'
 	import {channelAvatarUrl, seededRandom, shuffleArray, trackImageUrl} from '#lib/utils.js'
@@ -230,6 +232,16 @@
 					><Icon icon="next-fill" size={26} /></button
 				>
 			</nav>
+			{#key deck.playlist_track}
+				<p>
+					{#if slug}<Tag onclick={() => take(station(slug))}>@{slug}</Tag>{/if}
+					<LinkEntities
+						text={current?.description}
+						onTagClick={(name) => take(tag(name))}
+						onMentionClick={(name) => take(station(name))}
+					/>
+				</p>
+			{/key}
 		{/if}
 		{#if trail.length > 1}
 			<form
@@ -374,7 +386,21 @@
 		padding-top: max(1rem, 50svh - 15rem);
 	}
 	section:has(nav) {
-		padding-top: max(1rem, 50svh - 23rem);
+		padding-top: max(1rem, 50svh - 25rem);
+	}
+	p {
+		width: min(94%, 34rem);
+		height: 3lh;
+		margin: 0;
+		overflow: auto;
+		overflow-wrap: anywhere;
+		white-space: pre-line;
+		text-align: center;
+		font-size: var(--font-4);
+		line-height: 1.5;
+	}
+	p :global(button) {
+		white-space: normal;
 	}
 	nav {
 		display: grid;
