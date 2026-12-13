@@ -23,18 +23,29 @@
 	import VolumeControl from '#lib/components/volume-control.svelte'
 	import type {Track} from '#lib/types.js'
 	import {channelAvatarUrl, seededRandom, shuffleArray, trackImageUrl} from '#lib/utils.js'
-	import {parseSource, viewToUrl, type View, type ViewSource} from '#lib/views.js'
+	import {
+		parseSource,
+		parseView,
+		serializeSource,
+		serializeView,
+		viewFromUrl,
+		viewToUrl,
+		type View,
+		type ViewSource
+	} from '#lib/views.js'
+	import {createView, viewsCollection, type SavedView} from '#lib/collections/views.js'
+	import {copyToClipboard} from '#lib/share.js'
 	import {queryView} from '#lib/views.svelte.js'
 
-	type Place = 'start' | 'choose' | 'tags' | 'channels' | 'station' | 'records' | 'now'
-	type Target = {to: Place; label: string; source?: ViewSource}
-	type Choice = Target & {icon: string; image?: string; track?: Track}
+	type Place = 'start' | 'choose' | 'tags' | 'channels' | 'station' | 'records' | 'now' | 'saved'
+	type Target = {to: Place; label: string; source?: ViewSource; options?: Omit<View, 'sources'>}
+	type Choice = Target & {icon: string; image?: string; track?: Track; savedView?: SavedView}
 	const explore: Choice = {icon: 'code-branch', label: 'Play …', to: 'choose'}
 	const tag = (name: string): Choice => ({
 		icon: 'hash',
 		label: '#' + name,
 		to: 'records',
-		source: {tags: [name]}
+		source: {tags: [name], tagsMode: 'all'}
 	})
 	const station = (slug: string, image?: string | null): Choice => ({
 		icon: 'radio',
@@ -65,6 +76,8 @@
 			.then((names) => (tags = shuffleArray(names)))
 			.catch(() => (tags = ['dub', 'jazz', 'house']))
 		void drawChannels()
+		const shared = new URLSearchParams(location.search).get('view')
+		if (shared) openView(parseView(shared))
 	})
 	const deck = $derived(appState.decks[appState.active_deck_id])
 	const current = $derived.by(() => {
@@ -76,14 +89,30 @@
 	const seed: View = $derived({sources: [tags.length ? {tags: [tags[0]]} : {}]})
 	const surprise = queryView(() => seed)
 	const picks = $derived(surprise.tracks.filter((t) => !t.playback_error))
-	const view: View = $derived({sources: [here.source ?? {}]})
+	const view: View = $derived({...here.options, sources: [here.source ?? {}]})
+	const saved = useLiveQuery(viewsCollection)
+	const uri = $derived(serializeView(view))
+	const isSaved = $derived(saved.data.some((v) => v.uri === uri))
+	let feedback = $state('')
+	let mix = $state<string[] | null>(null)
+	const parts = $derived.by(() => {
+		const s = here.source
+		return (
+			mix ?? [
+				...(s?.channels ?? []).map((c) => '@' + c),
+				...(s?.tags ?? []).map((t) => '#' + t),
+				...(s?.mention ? ['mention:@' + s.mention] : []),
+				...(s?.search ? [s.search] : [])
+			]
+		)
+	})
 	const results = queryView(() => view, {keepPrevious: false})
 	const exit = $derived.by(() => {
 		const slug = here.source?.channels?.[0]
 		if (here.to === 'station' && slug) return resolve('/[slug]', {slug})
 		if (here.source) return viewToUrl(resolve('/search'), view)
 		if (here.to === 'channels' || here.to === 'tags') return resolve(`explore/${here.to}`)
-		if (here.to === 'choose') return resolve('/search')
+		if (here.to === 'choose' || here.to === 'saved') return resolve('/search')
 		return current?.slug
 			? resolve('/[slug]/tracks/[tid]/(tabs)', {slug: current.slug, tid: current.id})
 			: resolve('/')
@@ -122,8 +151,16 @@
 		start: () => [explore, {icon: 'play-fill', label: 'Just play', to: 'now'}],
 		choose: () => [
 			{icon: 'radio', label: 'Channels', to: 'channels'},
-			{icon: 'hash', label: 'Tags', to: 'tags'}
+			{icon: 'hash', label: 'Tags', to: 'tags'},
+			...(saved.data.length ? [{icon: 'favorite-fill', label: 'Saved', to: 'saved' as const}] : [])
 		],
+		saved: () =>
+			saved.data.map((savedView) => ({
+				icon: 'favorite-fill',
+				label: savedView.name,
+				to: 'records',
+				savedView
+			})),
 		channels: () => channels ?? [],
 		station: () => {
 			const slug = here.source?.channels?.[0]
@@ -158,8 +195,24 @@
 	const loading = $derived(
 		results.loading || (here.to === 'channels' && !channels) || (here.to === 'tags' && !tags.length)
 	)
-	const choices = $derived(graph[here.to]())
-	const offset = $derived(here.offset < choices.length ? here.offset : 0)
+	const choices = $derived.by(() => {
+		if (!mix || here.to === 'tags' || here.to === 'channels') return graph[here.to]()
+		const tracks = here.to === 'now' && current ? [current] : matches
+		const slugs = new Set(tracks.flatMap((t) => (t.slug ? [t.slug] : [])))
+		const related = [
+			...Array.from(slugs, (s) => station(s)),
+			...links('', tracks),
+			...graph.channels().slice(0, 2),
+			...graph.tags(),
+			...graph.channels()
+		]
+		return [
+			...new Map(related.filter((o) => !parts.includes(o.label)).map((o) => [o.label, o])).values()
+		]
+	})
+	let mixOffset = $state(0)
+	const pageOffset = $derived(mix ? mixOffset : here.offset)
+	const offset = $derived(pageOffset < choices.length ? pageOffset : 0)
 	let width = $state(0)
 	const columns = $derived(width >= 720 && choices.length > 3 ? 5 : 3)
 	const batch = $derived(columns * 2)
@@ -180,26 +233,74 @@
 	}
 
 	function more() {
-		here.offset = offset + batch < choices.length ? offset + batch : 0
-		if (here.to === 'channels' && !here.offset) void drawChannels()
+		const start = offset + batch < choices.length ? offset + batch : 0
+		if (mix) mixOffset = start
+		else here.offset = start
+		if (here.to === 'channels' && !start) void drawChannels()
+	}
+	function openView({sources, ...options}: View) {
+		if (sources.length !== 1) {
+			feedback = 'One source at a time'
+			return
+		}
+		const source = sources[0]
+		const label = serializeSource(source)
+		const stationOnly =
+			source.channels?.length === 1 &&
+			Object.keys(source).length === 1 &&
+			!Object.values(options).some(Boolean)
+		visit(!label ? 'choose' : stationOnly ? 'station' : 'records', label, source, options)
+	}
+	function combine(labels: string[]) {
+		if (!labels.length) return visit('choose')
+		// R4 unions channels and intersects tags within a single source.
+		const source = parseSource([...new Set(labels)].join(' '))
+		openView({...here.options, offset: undefined, sources: [source]})
+	}
+	function back() {
+		feedback = ''
+		if (mix) mix = null
+		else trail.pop()
 	}
 	function search(form: HTMLFormElement) {
 		const input = form.querySelector('input')
-		if (!input) return
-		const label = input.value.trim()
-		if (!label) return
-		const source = parseSource(label)
-		visit(
-			source.channels?.length === 1 && Object.keys(source).length === 1 ? 'station' : 'records',
-			label,
-			source
-		)
-		input.blur()
+		const text = input?.value.trim()
+		if (!text) return
+		if (mix) combine([...mix, text])
+		else {
+			const url = text.startsWith('http') && URL.canParse(text) ? new URL(text) : null
+			try {
+				openView(
+					url?.searchParams.has('q')
+						? viewFromUrl(url)
+						: parseView(url?.searchParams.get('view') ?? text)
+				)
+			} catch {
+				feedback = 'Invalid view link'
+			}
+		}
+		input?.blur()
 	}
-	function visit(to: Place, label = '', source?: ViewSource) {
-		trail.push({to, label, source, offset: 0})
+	async function share() {
+		feedback = ''
+		const url = new URL(location.pathname, location.origin)
+		url.searchParams.set('view', uri)
+		if (navigator.clipboard && (await copyToClipboard(url.href).catch(() => false)))
+			feedback = 'Link copied'
+		else window.prompt('Copy this link', url.href)
 	}
-	function take({to, label, track, source}: Choice) {
+	function visit(to: Place, label = '', source?: ViewSource, options?: Target['options']) {
+		mix = null
+		feedback = ''
+		trail.push({to, label, source, options, offset: 0})
+	}
+	function take({to, label, track, source, savedView}: Choice) {
+		if (savedView) return openView(parseView(savedView.uri))
+		if (mix && source) {
+			if (!mix.length) mix = [label]
+			else if (!mix.includes(label)) combine([...mix, label])
+			return
+		}
 		if (to !== 'now') return visit(to, label, source)
 		const pool = track ? matches : picks
 		const pick = track ?? pool[Math.floor(Math.random() * pool.length)]
@@ -212,6 +313,36 @@
 		)
 		void playTrack(id, pick.id, null, 'user_click_track')
 		visit('now')
+	}
+	let drag = $state<{item: string; x: number; y: number; over?: string}>()
+	function grab(event: PointerEvent & {currentTarget: HTMLButtonElement}) {
+		const el = event.currentTarget
+		const item = el.dataset.token
+		if (!item || !event.isPrimary || event.button !== 0) return
+		el.setPointerCapture(event.pointerId)
+		el.onpointermove = ({clientX: x, clientY: y}) => {
+			if (!drag && Math.hypot(x - event.clientX, y - event.clientY) < 8) return
+			const over = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-token]')
+				?.dataset.token
+			drag = {item, x, y, over}
+		}
+		el.onlostpointercapture = el.onpointercancel = () => {
+			drag = undefined
+			el.onpointermove = null
+		}
+		el.onpointerup = () => {
+			if (!drag) return
+			const stop = (e: Event) => e.stopImmediatePropagation()
+			el.addEventListener('click', stop, {once: true, capture: true})
+			setTimeout(() => el.removeEventListener('click', stop, true), 350)
+			const {over} = drag
+			drag = undefined
+			if (over && item !== over) {
+				if (parts.includes(item) && parts.includes(over)) return
+				const extend = mix || parts.includes(over) || parts.includes(item)
+				combine([...(extend ? parts : []), item, over])
+			} else if (!over && el.hasAttribute('data-part')) combine(parts.filter((p) => p !== item))
+		}
 	}
 </script>
 
@@ -227,6 +358,7 @@
 	onclose={() => goto(exit)}
 >
 	<a href={exit} title="Open in Radio4000">↗ R4</a>
+	{#if drag}<output style:left={drag.x + 'px'} style:top={drag.y + 'px'}>{drag.item}</output>{/if}
 	<section style:--columns={columns}>
 		{#if deck?.playlist_track}
 			<VolumeControl deckId={deck.id} />
@@ -236,6 +368,8 @@
 				<button
 					disabled={!slug}
 					aria-label={`@${slug}`}
+					data-token={slug ? '@' + slug : undefined}
+					onpointerdown={grab}
 					title={`@${slug}`}
 					onclick={() => slug && take(station(slug))}
 				>
@@ -290,7 +424,7 @@
 					search(e.currentTarget)
 				}}
 			>
-				<button type="button" aria-label="Back" title="Back" onclick={() => trail.pop()}>
+				<button type="button" aria-label="Back" title="Back" onclick={back}>
 					<span
 						data-icon={here.source?.tags ? 'hash' : undefined}
 						style:--hue={seededRandom(here.label)() * 360}
@@ -310,16 +444,65 @@
 						</svg>
 					</span>
 				</button>
-				{#key here}
+				{#key mix ?? here}
 					<input
 						type="search"
 						name="q"
 						aria-label="Find music"
-						placeholder="Search, #tag, @channel"
-						value={here.source ? here.label : ''}
+						placeholder={mix ? 'Add #tag or @channel' : 'Search, #tag, @channel'}
+						value={!mix && here.source ? here.label : ''}
 					/>{/key}
 				<button aria-label="Search"><Icon icon="search" size={24} /></button>
+				<button
+					type="button"
+					aria-label="Combine"
+					title="Combine tags and channels"
+					aria-pressed={!!mix}
+					onclick={() => {
+						mixOffset = here.to === 'tags' || here.to === 'channels' ? here.offset : 0
+						mix = mix ? null : parts
+						feedback = ''
+					}}
+				>
+					<Icon icon={mix ? 'close' : 'add'} size={24} />
+				</button>
 			</form>
+			{#if parts.length || mix}
+				<aside aria-label="View">
+					{#each parts as part (part)}
+						<button
+							data-token={part}
+							data-part
+							onpointerdown={grab}
+							class:over={drag?.over === part}
+							aria-label={`Remove ${part}`}
+							onclick={() => combine(parts.filter((p) => p !== part))}
+						>
+							{part} ×
+						</button>
+					{/each}
+					{#if mix}<small>{parts.length ? 'Add another' : 'Drag together or tap two'}</small>
+					{:else}
+						<div>
+							<button
+								title="Save view"
+								aria-label="Save view"
+								disabled={isSaved}
+								onclick={() => {
+									createView(here.label, view)
+									feedback = 'Saved'
+								}}
+							>
+								<Icon icon={isSaved ? 'favorite-fill' : 'favorite'} />
+							</button>
+							<button title="Copy link" aria-label="Copy link" onclick={share}>
+								<Icon icon="share" />
+							</button>
+						</div>
+					{/if}
+				</aside>
+			{/if}
+			{#if feedback}<small role="status">{feedback}</small>{/if}
 			<svg
 				aria-hidden="true"
 				viewBox="0 0 300 48"
@@ -334,9 +517,12 @@
 			</svg>
 		{/if}
 		<div class:many={choices.length > 3}>
-			{#each visible as choice, i (choice.track?.id ?? choice.label)}
+			{#each visible as choice, i (choice.track?.id ?? choice.savedView?.id ?? choice.label)}
 				<button
 					style:--slot={slot(i)}
+					data-token={choice.source ? choice.label : undefined}
+					onpointerdown={grab}
+					class:over={drag?.over === choice.label && drag.item !== choice.label}
 					onclick={() => take(choice)}
 					disabled={choice.to === 'now' && !choice.track && !picks.length}
 				>
@@ -350,7 +536,7 @@
 					<small title={choice.label}>{choice.label}</small>
 				</button>
 			{:else}
-				<button onclick={() => trail.pop()}>{loading ? '…' : 'No matches · Back'}</button>
+				<button onclick={back}>{loading ? '…' : 'No matches · Back'}</button>
 			{/each}
 		</div>
 		{#if choices.length > batch}
@@ -407,7 +593,7 @@
 		border: none;
 		background: none;
 	}
-	div {
+	section > div {
 		flex-wrap: wrap;
 	}
 	.many span {
@@ -416,7 +602,7 @@
 	.many button {
 		gap: 0.4rem;
 	}
-	div,
+	section > div,
 	nav {
 		display: flex;
 		justify-content: center;
@@ -479,7 +665,7 @@
 		flex-shrink: 1;
 		gap: 0.5rem;
 	}
-	div button {
+	section > div button {
 		flex-direction: column;
 		width: calc(100% / var(--columns));
 		gap: 1rem;
@@ -489,6 +675,69 @@
 	}
 	section > svg {
 		opacity: 0.4;
+	}
+	[data-token] span,
+	[data-part] {
+		touch-action: none;
+		cursor: grab;
+	}
+	aside {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	aside div {
+		display: flex;
+	}
+	aside button,
+	form button:not(:first-child) {
+		min-height: 44px;
+		min-width: 44px;
+		border-radius: 2rem;
+	}
+	[data-part],
+	[aria-pressed='true'],
+	output {
+		background: var(--color-control);
+	}
+	.over span,
+	[data-part].over {
+		outline: 3px solid currentColor;
+		outline-offset: 3px;
+	}
+	@media (width < 370px) {
+		[data-part] {
+			padding-inline: 0.3rem;
+			font-size: 0.85rem;
+		}
+	}
+	[role='status'] {
+		position: fixed;
+		bottom: 4rem;
+		background: var(--color-control);
+		padding: 0.5rem 1rem;
+		border-radius: 2rem;
+		pointer-events: none;
+		animation: fade 2.5s forwards;
+	}
+	@keyframes fade {
+		80% {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+		}
+	}
+	output {
+		position: fixed;
+		translate: -50% -120%;
+		border-radius: 2rem;
+		padding: 0.7rem;
+		z-index: 2;
+		pointer-events: none;
+		box-shadow: var(--shadow-modal);
 	}
 	span {
 		display: grid;
