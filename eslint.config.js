@@ -58,6 +58,7 @@ export default ts.config(
 			'.claude/',
 			'.svelte-kit/',
 			'.wrangler/',
+			'.cloudflare/',
 			'dist/',
 			'bin/',
 			'src/paraglide/',
