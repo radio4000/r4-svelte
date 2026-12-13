@@ -111,6 +111,7 @@ const TRACKS_STALE_MS = 24 * 60 * 60 * 1000
  */
 export const tracksCollection = createCollection({
 	...queryCollectionOptions<Track, unknown, QueryKey, string>({
+		id: 'tracks',
 		autoIndex: 'eager',
 		defaultIndexType: BasicIndex,
 		queryKey: (opts) => getTrackQueryKey(parseTrackParams(opts)),

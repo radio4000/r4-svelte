@@ -11,6 +11,7 @@ export interface Tag {
 /** All tags in use across tracks, with usage counts (for tag browse/filter UIs). */
 export const tagsCollection = createCollection(
 	queryCollectionOptions({
+		id: 'tags',
 		queryKey: ['tags'],
 		queryClient,
 		getKey: (item) => item.tag,

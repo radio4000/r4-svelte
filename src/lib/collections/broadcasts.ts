@@ -46,6 +46,7 @@ export async function readBroadcast(channelId: string): Promise<BroadcastWithCha
 /** Active broadcasts keyed by channel id; always refetched (staleTime 0). */
 export const broadcastsCollection = createCollection(
 	queryCollectionOptions({
+		id: 'broadcasts',
 		queryKey: () => ['broadcasts'],
 		queryClient,
 		getKey: (item: BroadcastWithChannel) => item.channel_id,

@@ -138,6 +138,7 @@ function parseChannelParams(opts: LoadSubsetOptions | undefined) {
  */
 export const channelsCollection = createCollection({
 	...queryCollectionOptions<Channel, unknown, QueryKey, string>({
+		id: 'channels',
 		autoIndex: 'eager',
 		defaultIndexType: BasicIndex,
 		queryKey: ['channels'],
