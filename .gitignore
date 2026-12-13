@@ -5,6 +5,7 @@ node_modules
 .sprite
 rollup-visualizer.html
 .wrangler/
+.cloudflare/
 
 # inlang generated artifacts
 /i18n/project.inlang/cache/
