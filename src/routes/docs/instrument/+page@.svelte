@@ -2,19 +2,21 @@
 	import {onMount} from 'svelte'
 	import {goto} from '$app/navigation'
 	import {resolve} from '$app/paths'
-	import {extractTokens} from '@radio4000/sdk'
+	import {extractTokens, sdk} from '@radio4000/sdk'
+	import {inArray} from '@tanstack/db'
 	import {ensureActiveDeck, loadDeckView, next, playTrack, togglePlayPause} from '#lib/api.js'
 	import {appState} from '#lib/app-state.svelte.js'
-	import {getFeaturedPool, pickFeatured} from '#lib/collections/featured.js'
+	import {channelsCollection} from '#lib/collections/channels.js'
+	import {useLiveQuery} from '#lib/useLiveQuery.svelte.js'
 	import {fetchTopTags} from '#lib/collections/tags.js'
 	import {tracksCollection, watchTracks} from '#lib/collections/tracks.js'
 	import Icon from '#lib/components/icon.svelte'
-	import type {Channel, Track} from '#lib/types.js'
+	import type {Track} from '#lib/types.js'
 	import {channelAvatarUrl, seededRandom, shuffleArray, trackImageUrl} from '#lib/utils.js'
 	import type {View, ViewSource} from '#lib/views.js'
 	import {queryView} from '#lib/views.svelte.js'
 
-	type Place = 'start' | 'choose' | 'tags' | 'channels' | 'records' | 'now'
+	type Place = 'start' | 'choose' | 'tags' | 'channels' | 'station' | 'records' | 'now'
 	type Target = {to: Place; label: string; source?: ViewSource}
 	type Choice = Target & {icon: string; image?: string; track?: Track}
 	const explore: Choice = {icon: 'code-branch', label: 'Play …', to: 'choose'}
@@ -27,7 +29,7 @@
 	const station = (slug: string, image?: string | null): Choice => ({
 		icon: 'radio',
 		label: '@' + slug,
-		to: 'records',
+		to: 'station',
 		source: {channels: [slug]},
 		image: image ? channelAvatarUrl(image) : undefined
 	})
@@ -39,12 +41,20 @@
 	}
 
 	let tags = $state.raw<string[]>([])
-	let channels = $state.raw<Channel[]>()
+	let channels = $state.raw<Choice[]>()
+	async function drawChannels() {
+		const {data} = await sdk.supabase
+			.from('random_channels_with_tracks')
+			.select('slug,image')
+			.gt('track_count', 0)
+			.limit(60)
+		channels = (data ?? []).flatMap((c) => (c.slug ? [station(c.slug, c.image)] : []))
+	}
 	onMount(() => {
-		fetchTopTags()
+		fetchTopTags(96)
 			.then((names) => (tags = shuffleArray(names)))
 			.catch(() => (tags = ['dub', 'jazz', 'house']))
-		getFeaturedPool().then((pool) => (channels = pickFeatured(pool)))
+		void drawChannels()
 	})
 	const deck = $derived(appState.decks[appState.active_deck_id])
 	const current = $derived.by(() => {
@@ -68,13 +78,35 @@
 		)
 	)
 
+	function links(description: string | null | undefined, tracks: Track[], slug?: string | null) {
+		const tokens = extractTokens(description ?? '')
+		const mentions = new Set([...tokens.mentions, ...tracks.flatMap((t) => t.mentions ?? [])])
+		const hashtags = new Set([...tokens.tags, ...tracks.flatMap((t) => t.tags ?? [])])
+		const stations = [...mentions].filter((m) => m !== slug).map((m) => station(m))
+		return [...stations, ...Array.from(hashtags, tag)]
+	}
 	const graph: Record<Place, () => Choice[]> = {
 		start: () => [explore, {icon: 'play-fill', label: 'Just play', to: 'now'}],
 		choose: () => [
 			{icon: 'radio', label: 'Channels', to: 'channels'},
 			{icon: 'hash', label: 'Tags', to: 'tags'}
 		],
-		channels: () => (channels ?? []).map((c) => station(c.slug, c.image)),
+		channels: () => channels ?? [],
+		station: () => {
+			const slug = here.source?.channels?.[0]
+			const c = results.channels.find((c) => c.slug === slug)
+			const branches = links(c?.description, matches, slug)
+			if (!branches.length) return graph.records()
+			return [
+				{
+					...here,
+					icon: 'code-branch',
+					to: 'records',
+					image: c?.image ? channelAvatarUrl(c.image) : undefined
+				},
+				...branches
+			]
+		},
 		tags: () => tags.map(tag),
 		records: () =>
 			matches.map((track) => ({
@@ -84,13 +116,7 @@
 				image: artwork(track),
 				track
 			})),
-		now: () => [
-			...(current?.slug
-				? [station(current.slug, channels?.find((c) => c.slug === current.slug)?.image)]
-				: []),
-			...extractTokens(current?.description ?? '').tags.map(tag),
-			explore
-		]
+		now: () => [...links(current?.description, current ? [current] : [], current?.slug), explore]
 	}
 	const loading = $derived(
 		results.loading || (here.to === 'channels' && !channels) || (here.to === 'tags' && !tags.length)
@@ -98,7 +124,24 @@
 	const choices = $derived(graph[here.to]())
 	const offset = $derived(here.offset < choices.length ? here.offset : 0)
 	const visible = $derived(choices.slice(offset, offset + 3))
+	const covers = useLiveQuery((q) => {
+		const slugs = visible.flatMap((o) =>
+			o.to === 'station' && !o.image ? (o.source?.channels ?? []) : []
+		)
+		if (current?.slug) slugs.push(current.slug)
+		return slugs.length
+			? q.from({c: channelsCollection}).where(({c}) => inArray(c.slug, slugs))
+			: null
+	})
+	function channelArt(slug?: string | null) {
+		const image = covers.data?.find((c) => c.slug === slug)?.image
+		return image ? channelAvatarUrl(image) : undefined
+	}
 
+	function more() {
+		here.offset = offset + 3 < choices.length ? offset + 3 : 0
+		if (here.to === 'channels' && !here.offset) void drawChannels()
+	}
 	function visit(to: Place, label = '', source?: ViewSource) {
 		trail.push({to, label, source, offset: 0})
 	}
@@ -130,35 +173,58 @@
 >
 	<section>
 		{#if deck?.playlist_track}
-			<nav aria-label="Player" class:central={here.to === 'now'}>
-				{#if here.to === 'now'}<button aria-label="Back" onclick={() => trail.pop()}
-						><Icon icon="arrow-left" /></button
-					>{/if}
+			{@const slug = current?.slug}
+			{@const image = channelArt(slug)}
+			<nav aria-label="Player">
+				<button
+					disabled={!slug}
+					aria-label={`@${slug}`}
+					title={`@${slug}`}
+					onclick={() => slug && take(station(slug))}
+				>
+					<span data-icon="radio" style:background-image={cover(image)}>
+						{#if !image}<Icon icon="radio" />{/if}
+					</span>
+				</button>
 				<button
 					aria-label={deck.is_playing ? 'Pause' : 'Play'}
 					onclick={() => togglePlayPause(deck.id)}
 				>
 					<span class:playing={deck.is_playing} style:background-image={cover(artwork(current))}>
-						<Icon
-							icon={deck.is_playing ? 'pause' : 'play-fill'}
-							size={here.to === 'now' ? 32 : 18}
-						/>
+						<Icon icon={deck.is_playing ? 'pause' : 'play-fill'} size={32} />
 					</span>
 				</button>
-				<button onclick={() => (here.to === 'now' ? togglePlayPause(deck.id) : visit('now'))}
-					>{current?.title ?? '…'}</button
+				<button
+					class="title"
+					title={current?.title}
+					onclick={() => (here.to === 'now' ? togglePlayPause(deck.id) : visit('now'))}
 				>
+					<small>{current?.title ?? '…'}</small>
+				</button>
 				<button aria-label="Next" onclick={() => next(deck.id, 'user_next')}
-					><Icon icon="next-fill" /></button
+					><Icon icon="next-fill" size={26} /></button
 				>
 			</nav>
 		{/if}
 		{#if trail.length > 1}
-			{#if here.to !== 'now' || !deck?.playlist_track}
-				<button aria-label={`Back ${here.label}`} onclick={() => trail.pop()}
-					><Icon icon="arrow-left" />{here.label}</button
+			<button aria-label="Back" title={here.label || 'Back'} onclick={() => trail.pop()}>
+				<span
+					data-icon={here.source?.tags ? 'hash' : undefined}
+					style:--hue={seededRandom(here.label)() * 360}
 				>
-			{/if}
+					<svg
+						aria-hidden="true"
+						width="26"
+						height="26"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"><path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3" /></svg
+					>
+				</span>
+			</button>
 			<svg
 				aria-hidden="true"
 				viewBox="0 0 300 48"
@@ -173,30 +239,27 @@
 			</svg>
 		{/if}
 		<div>
-			{#each visible as choice (choice.track?.id ?? choice.label)}
+			{#each visible as choice, i (choice.track?.id ?? choice.label)}
 				<button
+					style:--slot={i - (visible.length - 1) / 2}
 					onclick={() => take(choice)}
 					disabled={choice.to === 'now' && !choice.track && !picks.length}
 				>
 					<span
 						data-icon={choice.icon}
-						style:background-image={cover(choice.image)}
+						style:background-image={cover(choice.image ?? channelArt(choice.source?.channels?.[0]))}
 						style:--hue={seededRandom(choice.label)() * 360}
 					>
 						<Icon icon={choice.icon} size={30} />
 					</span>
-					{choice.label}
+					<small title={choice.label}>{choice.label}</small>
 				</button>
 			{:else}
 				<button onclick={() => trail.pop()}>{loading ? '…' : 'No matches · Back'}</button>
 			{/each}
 		</div>
 		{#if choices.length > 3}
-			<button
-				aria-label="More"
-				onclick={() => (here.offset = offset + 3 < choices.length ? offset + 3 : 0)}
-				><Icon icon="shuffle" /></button
-			>
+			<button aria-label="More" onclick={more}><Icon icon="shuffle" size={28} /></button>
 		{/if}
 	</section>
 </dialog>
@@ -229,26 +292,40 @@
 		justify-content: center;
 		width: 100%;
 	}
+	section:has(nav) {
+		justify-content: flex-start;
+		padding-top: max(1rem, 50svh - 19rem);
+	}
 	nav {
-		margin-bottom: 1.5rem;
-		align-items: center;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		grid-template-rows: auto 4.5rem;
+		place-items: center;
 	}
-	.central {
-		margin: 0;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-	.central button:nth-child(3) {
-		order: 1;
+	.title {
+		grid-area: 2 / 1 / 3 / -1;
 		width: 100%;
 		font-size: var(--font-6);
+	}
+	small {
+		display: -webkit-box;
+		line-clamp: 3;
+		-webkit-line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		font: inherit;
+		line-height: 1.25;
+		max-width: 100%;
+	}
+	div small {
+		height: 3.75em;
 	}
 	button {
 		background: transparent;
 		border: none;
 		height: auto;
-		min-height: 44px;
-		min-width: 44px;
+		min-height: 64px;
+		min-width: 64px;
 		white-space: normal;
 		overflow-wrap: anywhere;
 		color: inherit;
@@ -263,7 +340,7 @@
 		padding: 0.25rem;
 		font-size: var(--font-4);
 	}
-	svg {
+	section > svg {
 		opacity: 0.4;
 	}
 	span {
@@ -305,10 +382,16 @@
 		border-radius: 50%;
 	}
 	nav span {
-		width: 4.5rem;
-	}
-	.central span {
 		width: min(38vw, 11rem);
+	}
+	nav [data-icon='radio'] {
+		width: 3.5rem;
+	}
+	section > button span {
+		width: 3rem;
+	}
+	section > button span:not([data-icon]) {
+		background: #e4dfd6;
 	}
 	button:disabled span {
 		opacity: 0.45;
@@ -320,13 +403,19 @@
 		transform: scale(0.92);
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		div button {
-			animation: grow 0.25s var(--ease-out);
+		div span {
+			animation: deal 0.45s cubic-bezier(0.25, 0.9, 0.3, 1.18) calc((1 + var(--slot)) * 55ms)
+				backwards;
 		}
-		@keyframes grow {
+		@keyframes deal {
 			from {
-				scale: 0.8;
+				translate: calc(-125% * var(--slot)) 100%;
+				scale: 0.25;
+				rotate: -130deg;
 				opacity: 0;
+			}
+			35% {
+				opacity: 1;
 			}
 		}
 		.playing::before {
