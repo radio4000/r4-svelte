@@ -7,6 +7,8 @@ Cloudflare is configured to deploy automatically:
 - pushes to main go to https://radio4000.com
 - pull requests (non-draft) get their own, unique URL
 
+Set Workers Builds to run `bun run build`, then `bunx cf deploy --prebuilt` on `main` or `bunx cf workers versions create --prebuilt` on other branches. Append `--dry-run` to either command to check the build locally without uploading.
+
 ## Standalone / self-hosted
 
 The standalone build produces a static SPA that works on any web server (nginx, S3, Netlify, GitHub Pages, etc.) with no backend required.
