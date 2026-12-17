@@ -1,6 +1,6 @@
 import {appState, authStatus} from '#lib/app-state.svelte.js'
 import {LOCAL_STORAGE_KEYS, IDB_DATABASES} from '#lib/storage-keys.js'
-import {leaveBroadcast} from '#lib/broadcast.js'
+import {getBroadcastingChannelId, leaveBroadcast, notifyBroadcastState} from '#lib/broadcast.js'
 import {logger} from '#lib/logger.js'
 import {capture} from '#lib/analytics.js'
 import {sdk} from '@radio4000/sdk'
@@ -337,4 +337,18 @@ export function resetLocalData() {
 	for (const db of Object.values(IDB_DATABASES)) {
 		indexedDB.deleteDatabase(db)
 	}
+}
+
+/** Set a deck's volume (0–1) on its state and its player. Used by the volume slider and the cross-fader. */
+export function setDeckVolume(deckId: number, volume: number) {
+	const deck = appState.decks[deckId]
+	if (deck) deck.volume = volume
+	const player = getMediaPlayer(deckId)
+	if (player) {
+		player.volume = volume
+		// Unmute if volume is raised and the mute was only technical (not user-explicit)
+		if (volume > 0 && player.muted && !deck?.muted) player.muted = false
+	}
+	const broadcastingChannelId = getBroadcastingChannelId()
+	if (broadcastingChannelId) notifyBroadcastState(broadcastingChannelId)
 }
